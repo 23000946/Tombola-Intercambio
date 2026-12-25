@@ -27,3 +27,4 @@ Cada modalidad mantiene su propia lista de participantes, estado, historial, con
 - `index.html`: estructura de la aplicación y navegación entre modalidades.
 - `styles.css`: diseño visual compartido.
 - `script.js`: lógica de navegación, ruleta tradicional y amigo secreto.
+# Tombola-Intercambio
