@@ -38,6 +38,7 @@
     document.body.style.overflow = '';
 
     // Redibujar la ruleta visible con el tamaño correcto
+    window.dispatchEvent(new Event('tombola:modechange'));
     window.dispatchEvent(new Event('resize'));
   }
 
@@ -886,6 +887,7 @@
     renderWheelStatus();
     renderControls();
     renderAssignmentResult();
+    setupCanvas();
     drawWheel();
   }
 
@@ -895,9 +897,14 @@
   // RULETA (CANVAS)
   // --------------------------------------------------
   function setupCanvas() {
-    const dpr = window.devicePixelRatio || 1;
-    const rect = dom.canvas.getBoundingClientRect();
-    const displaySize = Math.max(200, Math.floor(rect.width || 560));
+    // Medir el contenedor (no el canvas) para evitar bucles de crecimiento al
+    // asignar width/height en pixels físicos según el devicePixelRatio.
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const wrapper = dom.canvas.parentElement;
+    const rect = wrapper.getBoundingClientRect();
+    if (rect.width <= 0) return; // vista oculta: se recalculará al hacer visible
+    const padding = parseFloat(getComputedStyle(wrapper).paddingLeft) * 2 || 20;
+    const displaySize = Math.max(120, Math.floor(rect.width - padding));
     const size = Math.round(displaySize * dpr);
     if (dom.canvas.width !== size || dom.canvas.height !== size) {
       dom.canvas.width = size;
@@ -915,7 +922,6 @@
   }
 
   function drawWheel() {
-    setupCanvas();
     const { size, cx, cy, radius } = getCanvasSize();
     ctx.clearRect(0, 0, size, size);
     const eligible = getEligibleParticipants();
@@ -1544,6 +1550,12 @@
     window.addEventListener('resize', () => {
       if (window.TOMBOLA_APP && window.TOMBOLA_APP.isActive('secret')) handleResize();
     });
+    window.addEventListener('tombola:modechange', () => {
+      if (window.TOMBOLA_APP && window.TOMBOLA_APP.isActive('secret')) {
+        setupCanvas();
+        drawWheel();
+      }
+    });
   }
 
   function handleAddSingle() {
@@ -1575,7 +1587,10 @@
   let resizeTimer = null;
   function handleResize() {
     window.clearTimeout(resizeTimer);
-    resizeTimer = window.setTimeout(() => drawWheel(), 80);
+    resizeTimer = window.setTimeout(() => {
+      setupCanvas();
+      drawWheel();
+    }, 80);
   }
 
   // --------------------------------------------------
@@ -2012,6 +2027,7 @@
     renderHistory();
     renderWheelStatus();
     renderControls();
+    setupCanvas();
     drawWheel();
   }
 
@@ -2019,9 +2035,14 @@
   // RULETA (CANVAS)
   // --------------------------------------------------
   function setupCanvas() {
-    const dpr = window.devicePixelRatio || 1;
-    const rect = dom.canvas.getBoundingClientRect();
-    const displaySize = Math.max(200, Math.floor(rect.width || 560));
+    // Medir el contenedor (no el canvas) para evitar bucles de crecimiento al
+    // asignar width/height en pixels físicos según el devicePixelRatio.
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const wrapper = dom.canvas.parentElement;
+    const rect = wrapper.getBoundingClientRect();
+    if (rect.width <= 0) return; // vista oculta: se recalculará al hacer visible
+    const padding = parseFloat(getComputedStyle(wrapper).paddingLeft) * 2 || 20;
+    const displaySize = Math.max(120, Math.floor(rect.width - padding));
     const size = Math.round(displaySize * dpr);
     if (dom.canvas.width !== size || dom.canvas.height !== size) {
       dom.canvas.width = size;
@@ -2039,7 +2060,6 @@
   }
 
   function drawWheel() {
-    setupCanvas();
     const { size, cx, cy, radius } = getCanvasSize();
     ctx.clearRect(0, 0, size, size);
 
@@ -2575,6 +2595,12 @@
     });
 
     window.addEventListener('resize', handleResize);
+    window.addEventListener('tombola:modechange', () => {
+      if (window.TOMBOLA_APP && window.TOMBOLA_APP.isActive('traditional')) {
+        setupCanvas();
+        drawWheel();
+      }
+    });
   }
 
   function handleAddSingle() {
@@ -2611,6 +2637,7 @@
   function handleResize() {
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
+      setupCanvas();
       drawWheel();
     }, 80);
   }
