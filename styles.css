@@ -1476,7 +1476,7 @@ img, svg {
   animation: wiggle 260ms ease;
 }
 /* ===========================================
-   AMIGO SECRETO - EXTENSIONES
+   INTERCAMBIO - EXTENSIONES
    =========================================== */
 .modal-card--wide {
   width: min(100%, 760px);
@@ -1917,4 +1917,61 @@ img, svg {
   .mode-tab-text small {
     display: none;
   }
+}
+
+/* ===========================================
+   TÓMBOLA - QUIÉN REGALA Y ESTADOS DE REGALO
+   =========================================== */
+.giver-banner {
+  margin: 12px auto 0;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: #FFF4EF;
+  border: 1px solid #F3D8CE;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: center;
+  max-width: 100%;
+}
+.giver-banner[hidden] {
+  display: none !important;
+}
+.giver-banner strong {
+  color: var(--primary-dark);
+}
+.giver-banner span {
+  color: var(--primary);
+  font-weight: 800;
+}
+.giver-name {
+  font-size: 22px;
+  font-weight: 800;
+  color: var(--primary);
+  margin-bottom: 14px;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.status-giver {
+  color: #B4472B;
+  background: #FCE8E1;
+}
+.status-received {
+  color: #187062;
+  background: #E6F5F2;
+}
+.participant-item.is-giver {
+  background: #FFF9F6;
+  border-color: #F2DCD6;
+}
+.participant-item.is-received .participant-name {
+  color: #7B8794;
+}
+.history-giver {
+  color: var(--primary-dark);
+  font-weight: 700;
+}
+.history-arrow {
+  color: var(--ink-soft);
+  margin: 0 6px;
 }

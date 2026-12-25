@@ -1,7 +1,7 @@
 /**
  * TÓMBOLA - Navegación entre modalidades independientes:
  *   1) Tómbola tradicional (ruleta y ganadores)
- *   2) Amigo secreto (asignaciones con restricciones)
+ *   2) Intercambio (asignaciones con restricciones)
  * Cada modalidad mantiene su propio estado, lista, historial y reinicio.
  */
 (() => {
@@ -60,10 +60,10 @@
 })();
 
 /**
- * TÓMBOLA - Amigo Secreto
+ * TÓMBOLA - Intercambio
  * - Gestión de participantes (agregar, eliminar, excluir)
  * - Restricciones personalizadas por participante (por ID)
- * - Sorteo de amigo secreto con asignación completa válida (backtracking)
+ * - Sorteo de intercambio con asignación completa válida (backtracking)
  * - Revelación completa o individual de resultados
  */
 (() => {
@@ -575,7 +575,7 @@
 
 
   // --------------------------------------------------
-  // ALGORITMO DE ASIGNACIÓN (AMIGO SECRETO)
+  // ALGORITMO DE ASIGNACIÓN (INTERCAMBIO)
   // --------------------------------------------------
   function buildAssignment(eligible) {
     const givers = eligible.slice();
@@ -799,7 +799,7 @@
       return;
     }
     if (eligible === 1) {
-      dom.wheelStatus.textContent = 'Solo hay 1 participante elegible. Se necesitan al menos 2 para el amigo secreto.';
+      dom.wheelStatus.textContent = 'Solo hay 1 participante elegible. Se necesitan al menos 2 para el intercambio.';
       dom.wheelStatus.classList.add('is-warn');
       return;
     }
@@ -839,7 +839,7 @@
         '<div class="empty-state">' +
           '<span class="empty-state-icon" aria-hidden="true">🎁</span>' +
           '<strong>Aún no hay un sorteo</strong>' +
-          'Cuando generes el amigo secreto, la asignación aparecerá aquí.' +
+          'Cuando generes el intercambio, la asignación aparecerá aquí.' +
         '</div>';
       return;
     }
@@ -1101,14 +1101,14 @@
     // Generar asignación válida antes de animar
     const result = buildAssignment(eligible);
     if (!result.ok) {
-      showFeedback('No existe una combinación válida con las restricciones actuales. Modifica algunas restricciones para continuar.', 'error');
+      showFeedback('No existe una combinación válida con las restricciones actuales. Modifica algunas restricciones para continuar', 'error');
       dom.wheelStatus.textContent = 'No existe una combinación válida con las restricciones actuales.';
       dom.wheelStatus.className = 'wheel-status is-warn';
       wiggleSpinButton();
       // Abrir modal informativo simple usando el modal de confirmación? Mejor usar feedback + status.
       openInfoModal(
         'No hay combinación válida',
-        'No existe una combinación válida con las restricciones actuales. Modifica algunas restricciones para continuar.'
+        'No existe una combinación válida con las restricciones actuales. Modifica algunas restricciones para continuar'
       );
       return;
     }
@@ -1364,7 +1364,7 @@
     if (!state.assignment) return;
     openConfirm({
       title: 'Limpiar resultado',
-      message: 'Se eliminará la asignación actual del amigo secreto. Los participantes y sus restricciones no se modificarán.',
+      message: 'Se eliminará la asignación actual del intercambio. Los participantes y sus restricciones no se modificarán.',
       okText: 'Sí, limpiar',
       onConfirm: () => {
         clearAssignmentResults(true);
@@ -1531,7 +1531,7 @@
       if (e.target === dom.confirmModal) closeConfirm(true);
     });
 
-    // Escape (solo cuando la modalidad amigo secreto está activa)
+    // Escape (solo cuando la modalidad intercambio está activa)
     document.addEventListener('keydown', (e) => {
       if (e.key !== 'Escape') return;
       if (!window.TOMBOLA_APP || !window.TOMBOLA_APP.isActive('secret')) return;
@@ -1621,8 +1621,11 @@
 })();
 
 /**
- * TÓMBOLA - Ruleta de sorteos (modalidad tradicional)
- * Código recuperado de la versión original de la aplicación.
+ * TÓMBOLA - Ruleta de sorteos (modalidad tradicional con regalos encadenados)
+ * Basada en el código original de la ruleta, ampliada con restricciones por ID.
+ * Al iniciar un ciclo se elige al azar quién regala; la ruleta selecciona a quien
+ * recibe entre los destinatarios válidos, quien pasa a ser el nuevo regalador.
+ * El primer regalador permanece en la ruleta hasta recibir su propio regalo.
  */
 (() => {
   'use strict';
@@ -1631,12 +1634,15 @@
   // ESTADO
   // --------------------------------------------------
   const state = {
-    participants: [],   // { id: string, name: string, excluded: boolean }
-    baselineNames: [],  // nombres base para "Reiniciar sorteo" (incluye ganadores removidos)
-    winners: [],        // { number: number, name: string }
+    participants: [],   // { id: string, name: string, excluded: boolean, restrictedIds: string[] }
+    baseline: [],       // { name: string, restrictedNames: string[] } (conserva participantes y restricciones)
+    winners: [],        // { number: number, giverName: string, receiverName: string }
+    receivedIds: [],    // IDs de quienes ya recibieron regalo (salen de la ruleta)
+    currentGiverId: null,
+    firstGiverId: null, // primer regalador del ciclo: no sale de la ruleta hasta recibir
     isSpinning: false,
     rotation: 0,        // radianes
-    pendingWinner: null // ganador seleccionado mientras el modal está abierto
+    pendingResult: null // { giver, receiver } mientras el modal está abierto
   };
 
   // --------------------------------------------------
@@ -1653,6 +1659,8 @@
     statRemaining: getEl('statRemaining'),
 
     canvas: getEl('wheelCanvas'),
+    giverBanner: getEl('giverBanner'),
+    giverName: getEl('giverName'),
     wheelStatus: getEl('wheelStatus'),
     spinBtn: getEl('spinBtn'),
 
@@ -1672,15 +1680,28 @@
     listSummary: getEl('listSummary'),
     enableAllBtn: getEl('enableAllBtn'),
     excludeAllBtn: getEl('excludeAllBtn'),
+    restrictionsBtn: getEl('restrictionsBtn'),
     resetBtn: getEl('resetBtn'),
 
     historyList: getEl('historyList'),
     clearHistoryBtn: getEl('clearHistoryBtn'),
 
     winnerModal: getEl('winnerModal'),
+    giverNameModal: getEl('giverNameModal'),
     winnerName: getEl('winnerName'),
+    winnerNote: getEl('winnerNote'),
     closeWinnerBtn: getEl('closeWinnerBtn'),
     modalConfetti: getEl('modalConfetti'),
+
+    restrictionsModal: getEl('restrictionsModal'),
+    restrictionOwnerSelect: getEl('restrictionOwnerSelect'),
+    restrictionTargetSelect: getEl('restrictionTargetSelect'),
+    addRestrictionBtn: getEl('addRestrictionBtn'),
+    restrictionTags: getEl('restrictionTags'),
+    restrictionCount: getEl('restrictionCount'),
+    restrictionsSummary: getEl('restrictionsSummary'),
+    closeRestrictionsBtn: getEl('closeRestrictionsBtn'),
+    restrictionOwnerHint: getEl('restrictionOwnerHint'),
 
     confirmModal: getEl('confirmModal'),
     confirmTitle: getEl('confirmTitle'),
@@ -1707,6 +1728,8 @@
     '#5FA8A0'  // sea
   ];
 
+  const NO_SOLUTION_MESSAGE = 'No existe una combinación válida con las restricciones actuales. Modifica algunas restricciones para continuar';
+
   // --------------------------------------------------
   // UTILIDADES
   // --------------------------------------------------
@@ -1731,31 +1754,48 @@
       .replace(/'/g, '&#39;');
   }
 
+  function clamp(n, min, max) {
+    return Math.min(max, Math.max(min, n));
+  }
+
+  function shuffle(arr) {
+    const a = arr.slice();
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = a[i];
+      a[i] = a[j];
+      a[j] = tmp;
+    }
+    return a;
+  }
+
   function getEligibleParticipants() {
     return state.participants.filter(p => !p.excluded);
+  }
+
+  function getParticipantById(id) {
+    return state.participants.find(p => p.id === id) || null;
+  }
+
+  // Participantes que siguen en la ruleta (no excluidos y sin haber recibido regalo).
+  // El primer regalador permanece aquí hasta que recibe su regalo al cerrar el ciclo.
+  function getWheelSegments() {
+    const received = new Set(state.receivedIds);
+    return state.participants.filter(p => !p.excluded && !received.has(p.id));
+  }
+
+  function hasReceived(id) {
+    return state.receivedIds.includes(id);
+  }
+
+  function isRestricted(giverId, targetId) {
+    const giver = getParticipantById(giverId);
+    return !!(giver && Array.isArray(giver.restrictedIds) && giver.restrictedIds.includes(targetId));
   }
 
   function isNameTaken(name, excludeId) {
     const key = nameKey(name);
     return state.participants.some(p => p.id !== excludeId && nameKey(p.name) === key);
-  }
-
-  function isInBaseline(name) {
-    const key = nameKey(name);
-    return state.baselineNames.some(n => nameKey(n) === key);
-  }
-
-  function addToBaseline(name) {
-    const clean = normalizeName(name);
-    if (!clean) return;
-    if (!isInBaseline(clean)) {
-      state.baselineNames.push(clean);
-    }
-  }
-
-  function removeFromBaseline(name) {
-    const key = nameKey(name);
-    state.baselineNames = state.baselineNames.filter(n => nameKey(n) !== key);
   }
 
   function showFeedback(message, type) {
@@ -1768,34 +1808,333 @@
     dom.feedbackMsg.className = 'feedback-msg';
   }
 
-  function clamp(n, min, max) {
-    return Math.min(max, Math.max(min, n));
+  // --------------------------------------------------
+  // BASELINE (conserva participantes y restricciones)
+  // --------------------------------------------------
+  function findBaselineEntry(name) {
+    const key = nameKey(name);
+    return state.baseline.find(b => nameKey(b.name) === key) || null;
+  }
+
+  function ensureBaselineEntry(name) {
+    const clean = normalizeName(name);
+    if (!clean) return null;
+    let entry = findBaselineEntry(clean);
+    if (!entry) {
+      entry = { name: clean, restrictedNames: [] };
+      state.baseline.push(entry);
+    }
+    return entry;
+  }
+
+  function removeBaselineEntry(name) {
+    const key = nameKey(name);
+    state.baseline = state.baseline.filter(b => nameKey(b.name) !== key);
+    state.baseline.forEach(b => {
+      b.restrictedNames = (b.restrictedNames || []).filter(n => nameKey(n) !== key);
+    });
+  }
+
+  function syncBaselineFromState() {
+    state.participants.forEach(p => {
+      const entry = ensureBaselineEntry(p.name);
+      entry.name = p.name;
+    });
+    state.participants.forEach(p => {
+      const entry = ensureBaselineEntry(p.name);
+      const names = (p.restrictedIds || [])
+        .map(id => getParticipantById(id))
+        .filter(Boolean)
+        .map(x => x.name);
+      const seen = new Set();
+      entry.restrictedNames = [];
+      names.forEach(n => {
+        const k = nameKey(n);
+        if (!seen.has(k) && k !== nameKey(p.name)) {
+          seen.add(k);
+          entry.restrictedNames.push(n);
+        }
+      });
+    });
+    const currentKeys = new Set(state.participants.map(p => nameKey(p.name)));
+    state.baseline = state.baseline.filter(b => currentKeys.has(nameKey(b.name)));
+  }
+
+  function rebuildStateFromBaseline() {
+    state.participants = state.baseline.map(b => ({
+      id: uid(),
+      name: normalizeName(b.name),
+      excluded: false,
+      restrictedIds: []
+    }));
+    state.participants.forEach(p => {
+      const entry = findBaselineEntry(p.name);
+      const restrictedNames = (entry && entry.restrictedNames) ? entry.restrictedNames : [];
+      p.restrictedIds = restrictedNames
+        .map(rName => {
+          const target = state.participants.find(x => nameKey(x.name) === nameKey(rName));
+          return target ? target.id : null;
+        })
+        .filter(Boolean)
+        .filter(id => id !== p.id);
+    });
+  }
+
+  // --------------------------------------------------
+  // RESTRICCIONES (mismo sistema que la modalidad Intercambio)
+  // --------------------------------------------------
+  function getRestrictionTargets(ownerId) {
+    const owner = getParticipantById(ownerId);
+    if (!owner) return [];
+    const ids = Array.isArray(owner.restrictedIds) ? owner.restrictedIds : [];
+    return ids.map(id => getParticipantById(id)).filter(Boolean);
+  }
+
+  function resetChainProgress(notify) {
+    const wasActive = state.receivedIds.length > 0 || !!state.currentGiverId;
+    state.receivedIds = [];
+    state.currentGiverId = null;
+    state.firstGiverId = null;
+    state.pendingResult = null;
+    if (wasActive && notify) {
+      showFeedback('Se reinició la cadena de regalos actual; los participantes y restricciones se conservaron.', 'success');
+    }
+  }
+
+  function addRestriction(ownerId, targetId) {
+    if (state.isSpinning) return { ok: false, reason: 'spinning' };
+    const owner = getParticipantById(ownerId);
+    const target = getParticipantById(targetId);
+    if (!owner || !target) return { ok: false, reason: 'missing' };
+    if (owner.id === target.id) return { ok: false, reason: 'self' };
+
+    owner.restrictedIds = Array.isArray(owner.restrictedIds) ? owner.restrictedIds : [];
+    if (owner.restrictedIds.includes(target.id)) return { ok: false, reason: 'duplicate' };
+
+    owner.restrictedIds.push(target.id);
+    syncBaselineFromState();
+    resetChainProgress(true);
+    return { ok: true };
+  }
+
+  function removeRestriction(ownerId, targetId) {
+    if (state.isSpinning) return;
+    const owner = getParticipantById(ownerId);
+    if (!owner) return;
+    owner.restrictedIds = (owner.restrictedIds || []).filter(id => id !== targetId);
+    syncBaselineFromState();
+    resetChainProgress(true);
+    renderAll();
+    renderRestrictionsModal();
+  }
+
+  function openRestrictionsModal() {
+    if (state.isSpinning) return;
+    renderRestrictionsModal();
+    openModal(dom.restrictionsModal);
+  }
+
+  function closeRestrictionsModal() {
+    closeModal(dom.restrictionsModal);
+  }
+
+  function renderRestrictionsModal() {
+    const participants = state.participants.slice();
+    const previousOwner = dom.restrictionOwnerSelect.value;
+
+    if (participants.length === 0) {
+      dom.restrictionOwnerSelect.innerHTML = '<option value="">No hay participantes</option>';
+      dom.restrictionTargetSelect.innerHTML = '<option value="">No hay participantes</option>';
+      dom.restrictionOwnerSelect.disabled = true;
+      dom.restrictionTargetSelect.disabled = true;
+      dom.addRestrictionBtn.disabled = true;
+    } else {
+      dom.restrictionOwnerSelect.disabled = false;
+      dom.restrictionOwnerSelect.innerHTML = participants.map(p =>
+        '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + '</option>'
+      ).join('');
+      if (previousOwner && participants.some(p => p.id === previousOwner)) {
+        dom.restrictionOwnerSelect.value = previousOwner;
+      }
+    }
+
+    renderRestrictionTargets();
+    renderRestrictionTags();
+    renderRestrictionsSummary();
+  }
+
+  function renderRestrictionTargets() {
+    const ownerId = dom.restrictionOwnerSelect.value;
+    const owner = getParticipantById(ownerId);
+    if (!owner) {
+      dom.restrictionTargetSelect.innerHTML = '<option value="">—</option>';
+      dom.restrictionTargetSelect.disabled = true;
+      dom.addRestrictionBtn.disabled = true;
+      return;
+    }
+
+    const restricted = new Set(owner.restrictedIds || []);
+    const options = state.participants.filter(p => p.id !== owner.id && !restricted.has(p.id));
+
+    if (options.length === 0) {
+      const msg = state.participants.length <= 1
+        ? 'No hay otros participantes'
+        : 'No hay más personas disponibles';
+      dom.restrictionTargetSelect.innerHTML = '<option value="">' + escapeHtml(msg) + '</option>';
+      dom.restrictionTargetSelect.disabled = true;
+      dom.addRestrictionBtn.disabled = true;
+    } else {
+      dom.restrictionTargetSelect.disabled = false;
+      dom.addRestrictionBtn.disabled = false;
+      dom.restrictionTargetSelect.innerHTML = options.map(p =>
+        '<option value="' + escapeHtml(p.id) + '">' + escapeHtml(p.name) + '</option>'
+      ).join('');
+    }
+
+    dom.restrictionOwnerHint.textContent = owner
+      ? 'Configura a quiénes no puede regalar "' + owner.name + '". Nadie puede regalarse a sí mismo (regla automática).'
+      : 'Nadie puede regalarse a sí mismo (regla automática).';
+  }
+
+  function renderRestrictionTags() {
+    const ownerId = dom.restrictionOwnerSelect.value;
+    const owner = getParticipantById(ownerId);
+    const targets = owner ? getRestrictionTargets(ownerId) : [];
+
+    dom.restrictionCount.textContent = String(targets.length);
+
+    if (!owner) {
+      dom.restrictionTags.innerHTML = '<p class="restrictions-empty">Agrega participantes para configurar restricciones.</p>';
+      return;
+    }
+    if (targets.length === 0) {
+      dom.restrictionTags.innerHTML = '<p class="restrictions-empty">Sin restricciones. Esta persona puede regalarle a cualquiera (excepto a sí misma).</p>';
+      return;
+    }
+
+    dom.restrictionTags.innerHTML = targets.map(t =>
+      '<span class="restriction-tag">' +
+        '<span title="' + escapeHtml(t.name) + '">' + escapeHtml(t.name) + '</span>' +
+        '<button type="button" class="tag-remove" data-action="remove-restriction" data-owner="' + escapeHtml(owner.id) + '" data-target="' + escapeHtml(t.id) + '" aria-label="Quitar restricción a ' + escapeHtml(t.name) + '">✕</button>' +
+      '</span>'
+    ).join('');
+  }
+
+  function renderRestrictionsSummary() {
+    if (state.participants.length === 0) {
+      dom.restrictionsSummary.innerHTML = '<p class="restrictions-empty" style="padding:12px;">No hay participantes.</p>';
+      return;
+    }
+
+    dom.restrictionsSummary.innerHTML = state.participants.map(p => {
+      const targets = getRestrictionTargets(p.id);
+      const rule = targets.length === 0
+        ? '<span class="restriction-row-rule is-none">Sin restricciones</span>'
+        : '<span class="restriction-row-rule">No puede regalarle a: <strong>' + targets.map(t => escapeHtml(t.name)).join(', ') + '</strong></span>';
+      return (
+        '<div class="restriction-row">' +
+          '<div class="restriction-row-name">' + escapeHtml(p.name) + '</div>' +
+          rule +
+        '</div>'
+      );
+    }).join('');
+  }
+
+  // --------------------------------------------------
+  // CADENA DE REGALOS Y VALIDACIÓN CON BACKTRACKING
+  // --------------------------------------------------
+  function ensureCurrentGiver() {
+    if (state.currentGiverId) {
+      const giver = getParticipantById(state.currentGiverId);
+      if (giver && !giver.excluded) return giver;
+    }
+    // Al inicio del primer tiro se elige al azar quién regala
+    const pool = getWheelSegments();
+    if (pool.length === 0) return null;
+    const randomGiver = pool[Math.floor(Math.random() * pool.length)];
+    state.currentGiverId = randomGiver.id;
+    if (state.receivedIds.length === 0) {
+      state.firstGiverId = randomGiver.id;
+    }
+    return randomGiver;
+  }
+
+  // Comprueba si desde giverId se puede completar la cadena para que todos los
+  // integrantes de `remaining` reciban exactamente un regalo respetando restricciones.
+  // El primer regalador solo puede ser el último destinatario (cierra el ciclo).
+  function canCompleteChain(giverId, remaining) {
+    const memo = new Map();
+    let steps = 0;
+    const maxSteps = 100000;
+
+    function recurse(currentGiverId, pending) {
+      if (pending.length === 0) return true;
+      steps++;
+      if (steps > maxSteps) return false;
+
+      const key = currentGiverId + '|' + pending.map(p => p.id).sort().join(',');
+      if (memo.has(key)) return memo.get(key);
+
+      const candidates = pending.filter(p =>
+        p.id !== currentGiverId &&
+        !isRestricted(currentGiverId, p.id) &&
+        (p.id !== state.firstGiverId || pending.length === 1)
+      );
+
+      let ok = false;
+      const shuffled = shuffle(candidates);
+      for (const c of shuffled) {
+        const nextPending = pending.filter(x => x.id !== c.id);
+        if (recurse(c.id, nextPending)) {
+          ok = true;
+          break;
+        }
+      }
+      memo.set(key, ok);
+      return ok;
+    }
+
+    return recurse(giverId, remaining);
+  }
+
+  // Destinatarios válidos para el regalador actual: respetan restricciones y
+  // permiten completar el intercambio para todos los participantes en juego.
+  function getValidCandidates() {
+    const giver = ensureCurrentGiver();
+    if (!giver) return [];
+
+    const remaining = getWheelSegments();
+    const candidates = remaining.filter(p =>
+      p.id !== giver.id &&
+      !isRestricted(giver.id, p.id) &&
+      (p.id !== state.firstGiverId || remaining.length === 1)
+    );
+
+    return candidates.filter(c =>
+      canCompleteChain(c.id, remaining.filter(x => x.id !== c.id))
+    );
   }
 
   // --------------------------------------------------
   // GESTIÓN DE PARTICIPANTES
   // --------------------------------------------------
+  function createParticipant(name) {
+    return { id: uid(), name: normalizeName(name), excluded: false, restrictedIds: [] };
+  }
+
   function addParticipant(rawName, options) {
     const opts = options || {};
     const name = normalizeName(rawName);
 
-    if (!name) {
-      return { ok: false, reason: 'empty' };
-    }
-    if (isNameTaken(name)) {
-      return { ok: false, reason: 'duplicate', name: name };
-    }
+    if (!name) return { ok: false, reason: 'empty' };
+    if (isNameTaken(name)) return { ok: false, reason: 'duplicate', name: name };
 
-    state.participants.push({
-      id: uid(),
-      name: name,
-      excluded: false
-    });
-    addToBaseline(name);
+    state.participants.push(createParticipant(name));
+    ensureBaselineEntry(name);
+    syncBaselineFromState();
+    resetChainProgress(false);
 
-    if (!opts.silent) {
-      renderAll();
-    }
+    if (!opts.silent) renderAll();
     return { ok: true, name: name };
   }
 
@@ -1817,11 +2156,13 @@
         duplicates++;
         return;
       }
-      state.participants.push({ id: uid(), name: name, excluded: false });
-      addToBaseline(name);
+      state.participants.push(createParticipant(name));
+      ensureBaselineEntry(name);
       added++;
     });
 
+    syncBaselineFromState();
+    resetChainProgress(false);
     renderAll();
 
     const parts = [];
@@ -1843,20 +2184,26 @@
 
   function removeParticipant(id) {
     if (state.isSpinning) return;
-    const p = state.participants.find(x => x.id === id);
+    const p = getParticipantById(id);
     if (!p) return;
 
     state.participants = state.participants.filter(x => x.id !== id);
-    removeFromBaseline(p.name);
+    removeBaselineEntry(p.name);
+    state.participants.forEach(x => {
+      x.restrictedIds = (x.restrictedIds || []).filter(rid => rid !== id);
+    });
+    syncBaselineFromState();
+    resetChainProgress(false);
     showFeedback('Se eliminó a "' + p.name + '" de la lista.', 'success');
     renderAll();
   }
 
   function toggleExcluded(id, excluded) {
     if (state.isSpinning) return;
-    const p = state.participants.find(x => x.id === id);
+    const p = getParticipantById(id);
     if (!p) return;
     p.excluded = !!excluded;
+    resetChainProgress(false);
     renderAll();
   }
 
@@ -1864,16 +2211,8 @@
     if (state.isSpinning) return;
     if (state.participants.length === 0) return;
     state.participants.forEach(p => { p.excluded = !!excluded; });
+    resetChainProgress(false);
     renderAll();
-  }
-
-  function removeWinnerFromActive(name) {
-    // Elimina al ganador de la lista activa, pero lo mantiene en baseline para poder reiniciar.
-    const key = nameKey(name);
-    const idx = state.participants.findIndex(p => nameKey(p.name) === key);
-    if (idx !== -1) {
-      state.participants.splice(idx, 1);
-    }
   }
 
   // --------------------------------------------------
@@ -1887,7 +2226,7 @@
     dom.statTotal.textContent = String(total);
     dom.statEligible.textContent = String(eligible);
     dom.statExcluded.textContent = String(excluded);
-    dom.statRemaining.textContent = String(eligible);
+    dom.statRemaining.textContent = String(getWheelSegments().length);
 
     dom.tabCountParticipants.textContent = String(total);
     dom.tabCountHistory.textContent = String(state.winners.length);
@@ -1897,9 +2236,11 @@
     const total = state.participants.length;
     const eligible = getEligibleParticipants().length;
     const excluded = total - eligible;
+    const received = state.receivedIds.length;
 
     dom.listSummary.textContent = total + ' participante' + (total === 1 ? '' : 's') +
-      ' · ' + eligible + ' elegible' + (eligible === 1 ? '' : 's') +
+      ' · ' + (eligible - received) + ' en ruleta' +
+      ' · ' + received + ' con regalo' +
       ' · ' + excluded + ' excluido' + (excluded === 1 ? '' : 's');
 
     if (total === 0) {
@@ -1913,13 +2254,35 @@
     }
 
     const disabledAttr = state.isSpinning ? ' disabled' : '';
+    const stillInWheel = getWheelSegments().length > 0;
     const html = state.participants.map((p, index) => {
       const isExcluded = !!p.excluded;
-      const statusClass = isExcluded ? 'status-excluded' : 'status-active';
-      const statusText = isExcluded ? 'Excluido' : 'Habilitado';
-      const itemClass = 'participant-item' + (isExcluded ? ' is-excluded' : '');
+      const isGiver = p.id === state.currentGiverId && stillInWheel;
+      const isReceived = hasReceived(p.id);
+      let statusClass = 'status-active';
+      let statusText = 'En juego';
+      let itemClass = 'participant-item';
+
+      if (isExcluded) {
+        statusClass = 'status-excluded';
+        statusText = 'Excluido';
+        itemClass += ' is-excluded';
+      } else if (isGiver) {
+        statusClass = 'status-giver';
+        statusText = 'Regala ahora';
+        itemClass += ' is-giver';
+      } else if (isReceived) {
+        statusClass = 'status-received';
+        statusText = 'Ya recibió';
+        itemClass += ' is-received';
+      }
+
       const safeName = escapeHtml(p.name);
       const label = 'Excluir a ' + safeName;
+      const restrictionCount = (p.restrictedIds || []).length;
+      const restrictionLabel = restrictionCount > 0
+        ? '<span class="participant-restrictions" title="Restricciones configuradas">' + restrictionCount + ' restricción' + (restrictionCount === 1 ? '' : 'es') + '</span>'
+        : '<span class="participant-restrictions is-none">Sin restricciones</span>';
 
       return (
         '<div class="' + itemClass + '" data-id="' + escapeHtml(p.id) + '">' +
@@ -1930,8 +2293,18 @@
               ' aria-label="' + label + '"' + disabledAttr + '>' +
             '<span class="toggle-ui" aria-hidden="true"></span>' +
           '</div>' +
-          '<span class="participant-name" title="' + safeName + '">' + safeName + '</span>' +
+          '<div class="participant-main">' +
+            '<span class="participant-name" title="' + safeName + '">' + safeName + '</span>' +
+            restrictionLabel +
+          '</div>' +
           '<span class="participant-status ' + statusClass + '">' + statusText + '</span>' +
+          '<button type="button" class="icon-btn" data-action="edit-restrictions" data-id="' + escapeHtml(p.id) + '" ' +
+            'aria-label="Administrar restricciones de ' + safeName + '" title="Restricciones"' + disabledAttr + '>' +
+            '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
+              '<circle cx="12" cy="12" r="3"></circle>' +
+              '<path d="M19 12a7 7 0 0 0-.1-1l2.1-1.6-1.5-2.6-2.4 1a7 7 0 0 0-1.7-1l-.3-2.6h-3l-.3 2.6a7 7 0 0 0-1.7 1l-2.4-1-1.5 2.6L5.1 11a7 7 0 0 0 0 2l-2.1 1.6 1.5 2.6 2.4-1a7 7 0 0 0 1.7 1l.3 2.6h3l.3-2.6a7 7 0 0 0 1.7-1l2.4 1 1.5-2.6L18.9 13a7 7 0 0 0 .1-1Z"></path>' +
+            '</svg>' +
+          '</button>' +
           '<button type="button" class="icon-btn" data-action="delete" data-id="' + escapeHtml(p.id) + '" ' +
             'aria-label="Eliminar a ' + safeName + '" title="Eliminar"' + disabledAttr + '>' +
             '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false">' +
@@ -1950,9 +2323,9 @@
     if (state.winners.length === 0) {
       dom.historyList.innerHTML =
         '<div class="empty-state">' +
-          '<span class="empty-state-icon" aria-hidden="true">🏆</span>' +
-          '<strong>Aún no hay ganadores</strong>' +
-          'Cuando realices un sorteo, el resultado aparecerá aquí.' +
+          '<span class="empty-state-icon" aria-hidden="true">🎁</span>' +
+          '<strong>Aún no hay regalos asignados</strong>' +
+          'Cuando gires la ruleta, cada asignación aparecerá aquí.' +
         '</div>';
       return;
     }
@@ -1963,10 +2336,12 @@
         '<div class="history-item">' +
           '<div class="history-rank">#' + w.number + '</div>' +
           '<div class="history-info">' +
-            '<span class="history-name" title="' + escapeHtml(w.name) + '">' + escapeHtml(w.name) + '</span>' +
-            '<span class="history-meta">Ganador del sorteo ' + w.number + ' · Orden de selección: ' + w.number + '</span>' +
+            '<span class="history-name"><span class="history-giver" title="' + escapeHtml(w.giverName) + '">' + escapeHtml(w.giverName) + '</span>' +
+              '<span class="history-arrow">→ 🎁</span>' +
+              '<span title="' + escapeHtml(w.receiverName) + '">' + escapeHtml(w.receiverName) + '</span></span>' +
+            '<span class="history-meta">Tiro ' + w.number + ' · ' + escapeHtml(w.receiverName) + ' pasa a regalar</span>' +
           '</div>' +
-          '<span class="history-badge">Sorteo ' + w.number + '</span>' +
+          '<span class="history-badge">Tiro ' + w.number + '</span>' +
         '</div>'
       );
     }).join('');
@@ -1975,8 +2350,16 @@
   function renderWheelStatus() {
     const total = state.participants.length;
     const eligibleCount = getEligibleParticipants().length;
+    const segments = getWheelSegments();
+    const giver = getParticipantById(state.currentGiverId);
 
     dom.wheelStatus.className = 'wheel-status';
+    if (giver && !state.isSpinning && segments.length > 0) {
+      dom.giverBanner.hidden = false;
+      dom.giverName.textContent = giver.name;
+    } else {
+      dom.giverBanner.hidden = true;
+    }
 
     if (state.isSpinning) {
       dom.wheelStatus.textContent = 'Girando... ¡Buena suerte!';
@@ -1989,28 +2372,36 @@
       return;
     }
 
-    if (eligibleCount === 0) {
-      dom.wheelStatus.textContent = 'No hay participantes elegibles. Habilita al menos uno para girar.';
+    if (eligibleCount < 2) {
+      dom.wheelStatus.textContent = 'Se necesitan al menos 2 participantes elegibles para el intercambio.';
       dom.wheelStatus.classList.add('is-warn');
       return;
     }
 
-    if (eligibleCount === 1) {
-      dom.wheelStatus.textContent = 'Queda 1 participante elegible. Al girar se mostrará como ganador.';
+    if (segments.length === 0) {
+      dom.wheelStatus.textContent = '¡Intercambio completado! Todos recibieron su regalo. Reinicia el sorteo para volver a empezar.';
       dom.wheelStatus.classList.add('is-ready');
       return;
     }
 
-    dom.wheelStatus.textContent = eligibleCount + ' participantes elegibles listos para el sorteo.';
+    const valid = getValidCandidates();
+    if (valid.length === 0) {
+      dom.wheelStatus.textContent = NO_SOLUTION_MESSAGE;
+      dom.wheelStatus.classList.add('is-warn');
+      return;
+    }
+
+    const giverText = giver ? giver.name + ' regala ahora · ' : '';
+    dom.wheelStatus.textContent = giverText + valid.length + ' destinatario' + (valid.length === 1 ? '' : 's') + ' válido' + (valid.length === 1 ? '' : 's') + ' · ' + segments.length + ' sin regalo aún.';
     dom.wheelStatus.classList.add('is-ready');
   }
 
   function renderControls() {
-    const eligibleCount = getEligibleParticipants().length;
-    const locked = state.isSpinning || !!state.pendingWinner;
+    const locked = state.isSpinning || !!state.pendingResult;
+    const segments = getWheelSegments();
+    const canSpin = segments.length > 0 && getEligibleParticipants().length >= 2 && getValidCandidates().length > 0;
 
-    dom.spinBtn.disabled = locked || eligibleCount === 0;
-
+    dom.spinBtn.disabled = locked || !canSpin;
     dom.nameInput.disabled = locked;
     dom.addBtn.disabled = locked;
     dom.bulkInput.disabled = locked;
@@ -2018,6 +2409,7 @@
     dom.resetBtn.disabled = locked;
     dom.enableAllBtn.disabled = locked || state.participants.length === 0;
     dom.excludeAllBtn.disabled = locked || state.participants.length === 0;
+    dom.restrictionsBtn.disabled = locked;
     dom.clearHistoryBtn.disabled = locked || state.winners.length === 0;
   }
 
@@ -2063,15 +2455,18 @@
     const { size, cx, cy, radius } = getCanvasSize();
     ctx.clearRect(0, 0, size, size);
 
-    const eligible = getEligibleParticipants();
+    const segments = getWheelSegments();
 
-    if (eligible.length === 0) {
+    if (segments.length === 0) {
       drawEmptyWheel(cx, cy, radius);
       return;
     }
 
-    const n = eligible.length;
+    const n = segments.length;
     const segmentAngle = (Math.PI * 2) / n;
+    const validIds = new Set(state.isSpinning && state.pendingResult
+      ? [state.pendingResult.receiver.id]
+      : getValidCandidates().map(p => p.id));
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -2089,12 +2484,19 @@
       ctx.fillStyle = color;
       ctx.fill();
 
+      // Segmentos no elegibles para este tiro (restringidos o primer regalador)
+      // se atenúan ligeramente para hacer visible la restricción.
+      if (!validIds.has(segments[i].id)) {
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+        ctx.fill();
+      }
+
       ctx.strokeStyle = 'rgba(255,255,255,0.85)';
       const baseStroke = n > 80 ? 1 : (n > 40 ? 1.5 : 2.5);
       ctx.lineWidth = Math.max(0.5, baseStroke * (radius / 340));
       ctx.stroke();
 
-      drawSegmentLabel(eligible[i].name, start, segmentAngle, radius, n);
+      drawSegmentLabel(segments[i].name, start, segmentAngle, radius, n);
     }
 
     const ringScale = radius / 340;
@@ -2257,27 +2659,46 @@
   function spin() {
     if (state.isSpinning) return;
 
-    const eligible = getEligibleParticipants();
-    if (eligible.length === 0) {
+    const segments = getWheelSegments();
+    if (getEligibleParticipants().length < 2) {
       renderWheelStatus();
       wiggleSpinButton();
       return;
     }
 
-    if (eligible.length === 1) {
-      const soleWinner = eligible[0];
-      announceWinner(soleWinner);
+    if (segments.length === 0) {
+      renderWheelStatus();
+      wiggleSpinButton();
+      return;
+    }
+
+    // Al inicio del tiro se define al azar quién regala (solo la primera vez
+    // del ciclo; luego es quien recibió el regalo anterior).
+    const giver = ensureCurrentGiver();
+    const valid = getValidCandidates();
+
+    if (valid.length === 0) {
+      showFeedback(NO_SOLUTION_MESSAGE, 'error');
+      renderWheelStatus();
+      renderControls();
+      wiggleSpinButton();
+      return;
+    }
+
+    // Selección aleatoria uniforme entre los destinatarios válidos
+    const winner = valid[Math.floor(Math.random() * valid.length)];
+    state.pendingResult = { giver: giver, receiver: winner };
+
+    if (segments.length === 1) {
+      announceResult(giver, winner);
       renderControls();
       renderParticipantsList();
       return;
     }
 
-    // 1) Selección aleatoria uniforme
-    const winnerIndex = Math.floor(Math.random() * eligible.length);
-    const winner = eligible[winnerIndex];
-
-    // 2) Calcular rotación objetivo para que el segmento del ganador quede bajo la flecha (arriba)
-    const n = eligible.length;
+    // Calcular rotación objetivo para que el segmento del destinatario quede bajo la flecha (arriba)
+    const n = segments.length;
+    const winnerIndex = segments.findIndex(p => p.id === winner.id);
     const segmentAngle = (Math.PI * 2) / n;
     const pointerAngle = -Math.PI / 2;
     const segmentMid = (winnerIndex * segmentAngle) + (segmentAngle / 2);
@@ -2302,7 +2723,6 @@
     const startTime = performance.now();
 
     state.isSpinning = true;
-    state.pendingWinner = winner;
     renderWheelStatus();
     renderControls();
     renderParticipantsList();
@@ -2333,7 +2753,7 @@
       renderParticipantsList();
       renderWheelStatus();
 
-      announceWinner(winner);
+      announceResult(giver, winner);
     }
 
     requestAnimationFrame(animate);
@@ -2351,31 +2771,44 @@
   }
 
   // --------------------------------------------------
-  // GANADOR / MODAL
+  // RESULTADO / MODAL
   // --------------------------------------------------
-  function announceWinner(winner) {
-    state.pendingWinner = winner;
-    dom.winnerName.textContent = winner.name;
+  function announceResult(giver, receiver) {
+    state.pendingResult = { giver: giver, receiver: receiver };
+    dom.giverNameModal.textContent = giver.name;
+    dom.winnerName.textContent = receiver.name;
+
+    const firstGiverNote = (state.firstGiverId === giver.id)
+      ? ' ' + giver.name + ' permanece en la ruleta hasta recibir su propio regalo.'
+      : '';
+    dom.winnerNote.textContent = receiver.name + ' sale de la ruleta (ya recibió su regalo) y será quien regale en el siguiente tiro.' + firstGiverNote;
+
     openModal(dom.winnerModal);
     launchConfetti();
   }
 
   function confirmWinnerAndClose() {
-    const winner = state.pendingWinner;
+    const result = state.pendingResult;
     closeModal(dom.winnerModal);
     clearConfetti();
 
-    if (!winner) return;
+    if (!result) return;
 
     const record = {
       number: state.winners.length + 1,
-      name: winner.name
+      giverName: result.giver.name,
+      receiverName: result.receiver.name
     };
     state.winners.push(record);
-    removeWinnerFromActive(winner.name);
 
-    state.pendingWinner = null;
-    showFeedback('Ganador: "' + record.name + '". Se eliminó de la lista activa.', 'success');
+    state.receivedIds.push(result.receiver.id);
+    state.currentGiverId = result.receiver.id;
+    state.pendingResult = null;
+
+    const completed = getWheelSegments().length === 0;
+    showFeedback(completed
+      ? '¡Intercambio completado! Todos los participantes elegibles regalaron y recibieron.'
+      : 'Regalo: "' + record.giverName + '" → "' + record.receiverName + '". Ahora regala "' + record.receiverName + '".', 'success');
     renderAll();
   }
 
@@ -2454,22 +2887,18 @@
 
     openConfirm({
       title: 'Reiniciar sorteo',
-      message: 'Se restaurarán todos los participantes originales, se quitarán las exclusiones y se limpiará el historial de ganadores. ¿Deseas continuar?',
+      message: 'Se restaurarán todos los participantes originales con sus restricciones, se quitarán las exclusiones y se limpiará el historial de regalos. ¿Deseas continuar?',
       okText: 'Sí, reiniciar',
       onConfirm: () => {
-        state.participants = state.baselineNames.map(name => ({
-          id: uid(),
-          name: name,
-          excluded: false
-        }));
+        rebuildStateFromBaseline();
         state.winners = [];
-        state.pendingWinner = null;
+        resetChainProgress(false);
         state.rotation = 0;
         clearFeedback();
         closeModal(dom.winnerModal);
         clearConfetti();
         renderAll();
-        showFeedback('Sorteo reiniciado. Se restauraron los participantes originales.', 'success');
+        showFeedback('Sorteo reiniciado. Se restauraron los participantes originales y sus restricciones.', 'success');
       }
     });
   }
@@ -2480,7 +2909,7 @@
 
     openConfirm({
       title: 'Limpiar historial',
-      message: 'Se eliminará el historial de ganadores. Los participantes actuales no se modificarán. ¿Deseas continuar?',
+      message: 'Se eliminará el historial de regalos. Los participantes, su progreso y sus restricciones no se modificarán. ¿Deseas continuar?',
       okText: 'Sí, limpiar',
       onConfirm: () => {
         state.winners = [];
@@ -2541,6 +2970,18 @@
     });
 
     dom.participantsList.addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-action="edit-restrictions"]');
+      if (editBtn) {
+        const ownerId = editBtn.getAttribute('data-id');
+        if (ownerId) {
+          renderRestrictionsModal();
+          if (ownerId) dom.restrictionOwnerSelect.value = ownerId;
+          renderRestrictionTargets();
+          renderRestrictionTags();
+          openModal(dom.restrictionsModal);
+        }
+        return;
+      }
       const btn = e.target.closest('[data-action="delete"]');
       if (!btn) return;
       const id = btn.getAttribute('data-id');
@@ -2556,6 +2997,41 @@
 
     dom.enableAllBtn.addEventListener('click', () => setAllExcluded(false));
     dom.excludeAllBtn.addEventListener('click', () => setAllExcluded(true));
+    dom.restrictionsBtn.addEventListener('click', openRestrictionsModal);
+
+    // Restricciones modal
+    dom.restrictionOwnerSelect.addEventListener('change', () => {
+      renderRestrictionTargets();
+      renderRestrictionTags();
+    });
+
+    dom.addRestrictionBtn.addEventListener('click', () => {
+      const ownerId = dom.restrictionOwnerSelect.value;
+      const targetId = dom.restrictionTargetSelect.value;
+      if (!ownerId || !targetId) {
+        showFeedback('Selecciona un participante y una persona a restringir.', 'error');
+        return;
+      }
+      const res = addRestriction(ownerId, targetId);
+      if (!res.ok) {
+        if (res.reason === 'self') showFeedback('Una persona no puede agregarse a sí misma como restricción; ya es regla automática.', 'error');
+        else if (res.reason === 'duplicate') showFeedback('Esa restricción ya existe.', 'error');
+        return;
+      }
+      renderAll();
+      renderRestrictionsModal();
+    });
+
+    dom.restrictionTags.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-action="remove-restriction"]');
+      if (!btn) return;
+      removeRestriction(btn.getAttribute('data-owner'), btn.getAttribute('data-target'));
+    });
+
+    dom.closeRestrictionsBtn.addEventListener('click', closeRestrictionsModal);
+    dom.restrictionsModal.addEventListener('click', (e) => {
+      if (e.target === dom.restrictionsModal) closeRestrictionsModal();
+    });
 
     dom.spinBtn.addEventListener('click', spin);
 
@@ -2583,6 +3059,10 @@
     document.addEventListener('keydown', (e) => {
       if (!window.TOMBOLA_APP || !window.TOMBOLA_APP.isActive('traditional')) return;
       if (e.key === 'Escape') {
+        if (dom.restrictionsModal.classList.contains('is-open')) {
+          closeRestrictionsModal();
+          return;
+        }
         if (dom.winnerModal.classList.contains('is-open')) {
           confirmWinnerAndClose();
           return;
@@ -2658,9 +3138,10 @@
     ];
 
     demoNames.forEach(name => {
-      state.participants.push({ id: uid(), name: name, excluded: false });
-      addToBaseline(name);
+      state.participants.push(createParticipant(name));
+      ensureBaselineEntry(name);
     });
+    syncBaselineFromState();
   }
 
   function init() {

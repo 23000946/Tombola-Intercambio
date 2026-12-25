@@ -5,13 +5,15 @@ Aplicación local de sorteos en HTML5, CSS3 y JavaScript puro (sin frameworks, b
 ## Modalidades
 
 ### Tómbola tradicional
-- Ruleta animada en canvas con selección aleatoria uniforme.
+- Ruleta animada en canvas con selección aleatoria uniforme entre los destinatarios válidos.
+- Al iniciar un tiro se elige al azar quién regala; quien recibe el regalo sale de la ruleta y pasa a ser el nuevo regalador.
+- El primer regalador permanece en la ruleta hasta recibir su propio regalo, cerrando el ciclo.
+- Restricciones independientes de quién no puede regalar a quién, con validación que garantiza una cadena completa.
 - Registro de participantes (individual o por lista), agregar y eliminar.
 - Exclusión manual de participantes y habilitar/excluir todos.
-- Ganador eliminado automáticamente de la lista activa al confirmar.
-- Contador de participantes, historial de ganadores y reinicio del sorteo (restaura la lista original).
+- Historial de regalos (regalador → destinatario) y reinicio del sorteo (restaura la lista original y sus restricciones).
 
-### Amigo secreto
+### Intercambio
 - Registro independiente de participantes.
 - Restricciones individuales y mutuas por ID, y grupos familiares.
 - Asignación completa válida mediante backtracking: nadie se regala a sí mismo, ningún destinatario se repite y todos reciben exactamente un regalo.
@@ -26,5 +28,5 @@ Cada modalidad mantiene su propia lista de participantes, estado, historial, con
 
 - `index.html`: estructura de la aplicación y navegación entre modalidades.
 - `styles.css`: diseño visual compartido.
-- `script.js`: lógica de navegación, ruleta tradicional y amigo secreto.
+- `script.js`: lógica de navegación, ruleta tradicional y intercambio.
 # Tombola-Intercambio
