@@ -5,8 +5,8 @@ Aplicación local de sorteos en HTML5, CSS3 y JavaScript puro (sin frameworks, b
 ## Modalidades
 
 ### Tómbola tradicional
-- Ruleta animada en canvas con selección aleatoria uniforme entre los destinatarios válidos.
-- Al iniciar un tiro se elige al azar quién regala; quien recibe el regalo sale de la ruleta y pasa a ser el nuevo regalador.
+- Ruleta animada en canvas que contiene únicamente a los destinatarios posibles del regalador actual: las restricciones quitan a las personas no válidas de la ruleta.
+- Al iniciar un tiro se elige al azar quién regala; quien recibe el regalo pasa a ser el nuevo regalador y sale de la ruleta al haber dado y recibido.
 - El primer regalador permanece en la ruleta hasta recibir su propio regalo, cerrando el ciclo.
 - Restricciones independientes de quién no puede regalar a quién, con validación que garantiza una cadena completa.
 - Registro de participantes (individual o por lista), agregar y eliminar.

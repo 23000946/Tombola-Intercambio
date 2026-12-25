@@ -1623,9 +1623,10 @@
 /**
  * TÓMBOLA - Ruleta de sorteos (modalidad tradicional con regalos encadenados)
  * Basada en el código original de la ruleta, ampliada con restricciones por ID.
- * Al iniciar un ciclo se elige al azar quién regala; la ruleta selecciona a quien
- * recibe entre los destinatarios válidos, quien pasa a ser el nuevo regalador.
- * El primer regalador permanece en la ruleta hasta recibir su propio regalo.
+ * Al iniciar un ciclo se elige al azar quién regala; las restricciones quitan a
+ * las personas no válidas de la ruleta, que solo gira entre los destinatarios
+ * posibles. Quien recibe pasa a ser el nuevo regalador y sale de la ruleta al
+ * haber dado y recibido; el primer regalador se mantiene hasta recibir.
  */
 (() => {
   'use strict';
@@ -1637,7 +1638,8 @@
     participants: [],   // { id: string, name: string, excluded: boolean, restrictedIds: string[] }
     baseline: [],       // { name: string, restrictedNames: string[] } (conserva participantes y restricciones)
     winners: [],        // { number: number, giverName: string, receiverName: string }
-    receivedIds: [],    // IDs de quienes ya recibieron regalo (salen de la ruleta)
+    receivedIds: [],    // IDs de quienes ya recibieron regalo
+    gaveIds: [],        // IDs de quienes ya regalaron
     currentGiverId: null,
     firstGiverId: null, // primer regalador del ciclo: no sale de la ruleta hasta recibir
     isSpinning: false,
@@ -1777,15 +1779,34 @@
     return state.participants.find(p => p.id === id) || null;
   }
 
-  // Participantes que siguen en la ruleta (no excluidos y sin haber recibido regalo).
-  // El primer regalador permanece aquí hasta que recibe su regalo al cerrar el ciclo.
-  function getWheelSegments() {
-    const received = new Set(state.receivedIds);
-    return state.participants.filter(p => !p.excluded && !received.has(p.id));
-  }
-
   function hasReceived(id) {
     return state.receivedIds.includes(id);
+  }
+
+  function hasGave(id) {
+    return state.gaveIds.includes(id);
+  }
+
+  // Quien ya dio y recibió completó su participación y sale de la ruleta.
+  function isCompleted(id) {
+    return hasReceived(id) && hasGave(id);
+  }
+
+  // Participantes aún activos en el ciclo (no excluidos y sin completar).
+  function getActivePool() {
+    return state.participants.filter(p => !p.excluded && !isCompleted(p.id));
+  }
+
+  function isCycleCompleted() {
+    return getEligibleParticipants().length >= 2 && getActivePool().length === 0;
+  }
+
+  // Segmentos reales de la ruleta: solo las personas a las que el regalador
+  // actual sí puede regalar (sin restringidas, sin sí mismo y sin completadas).
+  function getWheelSegments() {
+    const giver = ensureCurrentGiver();
+    if (!giver) return [];
+    return getRawValidCandidates(giver.id, getActivePool());
   }
 
   function isRestricted(giverId, targetId) {
@@ -1891,8 +1912,9 @@
   }
 
   function resetChainProgress(notify) {
-    const wasActive = state.receivedIds.length > 0 || !!state.currentGiverId;
+    const wasActive = state.receivedIds.length > 0 || state.gaveIds.length > 0 || !!state.currentGiverId;
     state.receivedIds = [];
+    state.gaveIds = [];
     state.currentGiverId = null;
     state.firstGiverId = null;
     state.pendingResult = null;
@@ -2043,20 +2065,30 @@
   // --------------------------------------------------
   // CADENA DE REGALOS Y VALIDACIÓN CON BACKTRACKING
   // --------------------------------------------------
+  // Al iniciar el ciclo se elige al azar quién regala entre quienes siguen activos,
+  // prefiriendo a alguien con cadena válida para no bloquear el sorteo sin motivo.
   function ensureCurrentGiver() {
     if (state.currentGiverId) {
       const giver = getParticipantById(state.currentGiverId);
-      if (giver && !giver.excluded) return giver;
+      if (giver && !giver.excluded && !isCompleted(giver.id)) return giver;
     }
-    // Al inicio del primer tiro se elige al azar quién regala
-    const pool = getWheelSegments();
-    if (pool.length === 0) return null;
-    const randomGiver = pool[Math.floor(Math.random() * pool.length)];
-    state.currentGiverId = randomGiver.id;
-    if (state.receivedIds.length === 0) {
-      state.firstGiverId = randomGiver.id;
+    const pool = getActivePool();
+    if (pool.length === 0) {
+      state.currentGiverId = null;
+      return null;
     }
-    return randomGiver;
+
+    const candidates = shuffle(pool);
+    for (const candidate of candidates) {
+      state.currentGiverId = candidate.id;
+      state.firstGiverId = candidate.id;
+      if (getRawValidCandidates(candidate.id, pool).length > 0) return candidate;
+    }
+    // Ningún regalador permite completar la cadena: se conserva uno con su
+    // regla de cierre para que la ruleta quede vacía y muestre el mensaje.
+    state.currentGiverId = candidates[0].id;
+    state.firstGiverId = candidates[0].id;
+    return candidates[0];
   }
 
   // Comprueba si desde giverId se puede completar la cadena para que todos los
@@ -2097,21 +2129,18 @@
     return recurse(giverId, remaining);
   }
 
-  // Destinatarios válidos para el regalador actual: respetan restricciones y
-  // permiten completar el intercambio para todos los participantes en juego.
-  function getValidCandidates() {
-    const giver = ensureCurrentGiver();
-    if (!giver) return [];
-
-    const remaining = getWheelSegments();
-    const candidates = remaining.filter(p =>
-      p.id !== giver.id &&
-      !isRestricted(giver.id, p.id) &&
-      (p.id !== state.firstGiverId || remaining.length === 1)
+  // Destinatarios posibles para un regalador dado dentro de `pool`:
+  // solo quienes aún no recibieron, respetando restricciones y cadena completa.
+  function getRawValidCandidates(giverId, pool) {
+    const pendingAll = pool.filter(p => !hasReceived(p.id));
+    const firstGiverCanReceive = pendingAll.length === 1;
+    const candidates = pendingAll.filter(p =>
+      p.id !== giverId &&
+      !isRestricted(giverId, p.id) &&
+      (p.id !== state.firstGiverId || firstGiverCanReceive)
     );
-
     return candidates.filter(c =>
-      canCompleteChain(c.id, remaining.filter(x => x.id !== c.id))
+      canCompleteChain(c.id, pendingAll.filter(x => x.id !== c.id))
     );
   }
 
@@ -2236,11 +2265,14 @@
     const total = state.participants.length;
     const eligible = getEligibleParticipants().length;
     const excluded = total - eligible;
-    const received = state.receivedIds.length;
+    const wheelIds = new Set(getWheelSegments().map(p => p.id));
+    const completed = state.participants.filter(p => !p.excluded && isCompleted(p.id)).length;
+    const outThisTurn = getActivePool().filter(p => !wheelIds.has(p.id)).length;
 
     dom.listSummary.textContent = total + ' participante' + (total === 1 ? '' : 's') +
-      ' · ' + (eligible - received) + ' en ruleta' +
-      ' · ' + received + ' con regalo' +
+      ' · ' + wheelIds.size + ' en ruleta' +
+      ' · ' + outThisTurn + ' fuera este tiro' +
+      ' · ' + completed + ' completaron' +
       ' · ' + excluded + ' excluido' + (excluded === 1 ? '' : 's');
 
     if (total === 0) {
@@ -2254,11 +2286,11 @@
     }
 
     const disabledAttr = state.isSpinning ? ' disabled' : '';
-    const stillInWheel = getWheelSegments().length > 0;
     const html = state.participants.map((p, index) => {
       const isExcluded = !!p.excluded;
-      const isGiver = p.id === state.currentGiverId && stillInWheel;
-      const isReceived = hasReceived(p.id);
+      const isGiver = p.id === state.currentGiverId && wheelIds.size > 0;
+      const isCompletedPerson = !isExcluded && isCompleted(p.id);
+      const isInWheel = wheelIds.has(p.id);
       let statusClass = 'status-active';
       let statusText = 'En juego';
       let itemClass = 'participant-item';
@@ -2267,14 +2299,18 @@
         statusClass = 'status-excluded';
         statusText = 'Excluido';
         itemClass += ' is-excluded';
+      } else if (isCompletedPerson) {
+        statusClass = 'status-received';
+        statusText = 'Completó';
+        itemClass += ' is-received';
       } else if (isGiver) {
         statusClass = 'status-giver';
         statusText = 'Regala ahora';
         itemClass += ' is-giver';
-      } else if (isReceived) {
-        statusClass = 'status-received';
-        statusText = 'Ya recibió';
-        itemClass += ' is-received';
+      } else if (!isInWheel) {
+        statusClass = 'status-restricted';
+        statusText = 'Fuera por restricción';
+        itemClass += ' is-restricted';
       }
 
       const safeName = escapeHtml(p.name);
@@ -2352,6 +2388,7 @@
     const eligibleCount = getEligibleParticipants().length;
     const segments = getWheelSegments();
     const giver = getParticipantById(state.currentGiverId);
+    const completed = isCycleCompleted();
 
     dom.wheelStatus.className = 'wheel-status';
     if (giver && !state.isSpinning && segments.length > 0) {
@@ -2378,28 +2415,30 @@
       return;
     }
 
-    if (segments.length === 0) {
-      dom.wheelStatus.textContent = '¡Intercambio completado! Todos recibieron su regalo. Reinicia el sorteo para volver a empezar.';
+    if (completed) {
+      dom.wheelStatus.textContent = '¡Intercambio completado! Todos los participantes dieron y recibieron su regalo. Reinicia el sorteo para volver a empezar.';
       dom.wheelStatus.classList.add('is-ready');
       return;
     }
 
-    const valid = getValidCandidates();
-    if (valid.length === 0) {
+    if (segments.length === 0) {
       dom.wheelStatus.textContent = NO_SOLUTION_MESSAGE;
       dom.wheelStatus.classList.add('is-warn');
       return;
     }
 
     const giverText = giver ? giver.name + ' regala ahora · ' : '';
-    dom.wheelStatus.textContent = giverText + valid.length + ' destinatario' + (valid.length === 1 ? '' : 's') + ' válido' + (valid.length === 1 ? '' : 's') + ' · ' + segments.length + ' sin regalo aún.';
+    const pool = getActivePool();
+    const blocked = pool.length - 1 - segments.length;
+    const blockedText = blocked > 0 ? ' · ' + blocked + ' fuera por restricciones' : '';
+    dom.wheelStatus.textContent = giverText + segments.length + ' persona' + (segments.length === 1 ? '' : 's') + ' en la ruleta' + blockedText;
     dom.wheelStatus.classList.add('is-ready');
   }
 
   function renderControls() {
     const locked = state.isSpinning || !!state.pendingResult;
     const segments = getWheelSegments();
-    const canSpin = segments.length > 0 && getEligibleParticipants().length >= 2 && getValidCandidates().length > 0;
+    const canSpin = segments.length > 0 && getEligibleParticipants().length >= 2;
 
     dom.spinBtn.disabled = locked || !canSpin;
     dom.nameInput.disabled = locked;
@@ -2414,6 +2453,7 @@
   }
 
   function renderAll() {
+    if (!state.isSpinning && !state.pendingResult) ensureCurrentGiver();
     renderStats();
     renderParticipantsList();
     renderHistory();
@@ -2458,15 +2498,14 @@
     const segments = getWheelSegments();
 
     if (segments.length === 0) {
-      drawEmptyWheel(cx, cy, radius);
+      const title = isCycleCompleted() ? '¡Intercambio completado!' : 'Sin destinatarios válidos';
+      const subtitle = isCycleCompleted() ? 'Todos dieron y recibieron' : 'Revisa las restricciones';
+      drawEmptyWheel(cx, cy, radius, title, subtitle);
       return;
     }
 
     const n = segments.length;
     const segmentAngle = (Math.PI * 2) / n;
-    const validIds = new Set(state.isSpinning && state.pendingResult
-      ? [state.pendingResult.receiver.id]
-      : getValidCandidates().map(p => p.id));
 
     ctx.save();
     ctx.translate(cx, cy);
@@ -2483,13 +2522,6 @@
       ctx.closePath();
       ctx.fillStyle = color;
       ctx.fill();
-
-      // Segmentos no elegibles para este tiro (restringidos o primer regalador)
-      // se atenúan ligeramente para hacer visible la restricción.
-      if (!validIds.has(segments[i].id)) {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-        ctx.fill();
-      }
 
       ctx.strokeStyle = 'rgba(255,255,255,0.85)';
       const baseStroke = n > 80 ? 1 : (n > 40 ? 1.5 : 2.5);
@@ -2574,8 +2606,10 @@
     return trimmed.length < text.length ? trimmed.trimEnd() + ellipsis : trimmed;
   }
 
-  function drawEmptyWheel(cx, cy, radius) {
+  function drawEmptyWheel(cx, cy, radius, title, subtitle) {
     const scale = radius / 340;
+    const line1 = title || 'Agrega participantes';
+    const line2 = subtitle || 'para activar la ruleta';
     ctx.save();
     ctx.translate(cx, cy);
 
@@ -2611,10 +2645,10 @@
     ctx.font = '700 ' + Math.round(22 * scale) + 'px Manrope, Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText('Agrega participantes', 0, -12 * scale);
+    ctx.fillText(line1, 0, -12 * scale);
     ctx.font = '500 ' + Math.round(15 * scale) + 'px Manrope, Arial, sans-serif';
     ctx.fillStyle = '#9AA3AF';
-    ctx.fillText('para activar la ruleta', 0, 18 * scale);
+    ctx.fillText(line2, 0, 18 * scale);
 
     ctx.restore();
     drawCenterCap(cx, cy, scale);
@@ -2659,6 +2693,7 @@
   function spin() {
     if (state.isSpinning) return;
 
+    const giver = ensureCurrentGiver();
     const segments = getWheelSegments();
     if (getEligibleParticipants().length < 2) {
       renderWheelStatus();
@@ -2666,18 +2701,13 @@
       return;
     }
 
-    if (segments.length === 0) {
+    if (isCycleCompleted()) {
       renderWheelStatus();
       wiggleSpinButton();
       return;
     }
 
-    // Al inicio del tiro se define al azar quién regala (solo la primera vez
-    // del ciclo; luego es quien recibió el regalo anterior).
-    const giver = ensureCurrentGiver();
-    const valid = getValidCandidates();
-
-    if (valid.length === 0) {
+    if (segments.length === 0) {
       showFeedback(NO_SOLUTION_MESSAGE, 'error');
       renderWheelStatus();
       renderControls();
@@ -2685,8 +2715,9 @@
       return;
     }
 
-    // Selección aleatoria uniforme entre los destinatarios válidos
-    const winner = valid[Math.floor(Math.random() * valid.length)];
+    // Selección aleatoria uniforme entre los segmentos de la ruleta
+    // (ya filtrados por restricciones, propio regalador y personas completadas)
+    const winner = segments[Math.floor(Math.random() * segments.length)];
     state.pendingResult = { giver: giver, receiver: winner };
 
     if (segments.length === 1) {
@@ -2781,7 +2812,7 @@
     const firstGiverNote = (state.firstGiverId === giver.id)
       ? ' ' + giver.name + ' permanece en la ruleta hasta recibir su propio regalo.'
       : '';
-    dom.winnerNote.textContent = receiver.name + ' sale de la ruleta (ya recibió su regalo) y será quien regale en el siguiente tiro.' + firstGiverNote;
+    dom.winnerNote.textContent = receiver.name + ' recibió el regalo y pasa a regalar en el siguiente tiro; al hacerlo quedará fuera de la ruleta.' + firstGiverNote;
 
     openModal(dom.winnerModal);
     launchConfetti();
@@ -2802,10 +2833,11 @@
     state.winners.push(record);
 
     state.receivedIds.push(result.receiver.id);
+    state.gaveIds.push(result.giver.id);
     state.currentGiverId = result.receiver.id;
     state.pendingResult = null;
 
-    const completed = getWheelSegments().length === 0;
+    const completed = isCycleCompleted();
     showFeedback(completed
       ? '¡Intercambio completado! Todos los participantes elegibles regalaron y recibieron.'
       : 'Regalo: "' + record.giverName + '" → "' + record.receiverName + '". Ahora regala "' + record.receiverName + '".', 'success');

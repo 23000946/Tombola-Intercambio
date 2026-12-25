@@ -50,7 +50,7 @@
     <div class="mode-view" id="view-traditional" role="tabpanel" aria-labelledby="modeBtnTraditional">
       <div class="mode-intro">
         <h2>Tómbola tradicional</h2>
-        <p>En cada tiro se elige al azar quién regala y la ruleta define a quién le regala, respetando las restricciones. Quien recibe pasa a ser el nuevo regalador; quien regala primero permanece en la ruleta hasta recibir su regalo.</p>
+        <p>En cada tiro se elige al azar quién regala. Las restricciones quitan a las personas no válidas de la ruleta, que solo gira entre los destinatarios posibles. Quien recibe pasa a ser el nuevo regalador y sale de la ruleta al haber dado y recibido; quien regala primero se mantiene hasta recibir su regalo.</p>
       </div>
 
       <section class="stats-bar" aria-label="Resumen de participantes de la tómbola">
@@ -113,7 +113,7 @@
             </button>
           </div>
 
-          <p class="wheel-note">Selección aleatoria entre los destinatarios válidos según las restricciones configuradas.</p>
+          <p class="wheel-note">La ruleta contiene únicamente a quienes pueden recibir el regalo de <strong>Regala ahora</strong>: las restricciones y quienes ya dieron y recibido se quitan de la ruleta.</p>
         </section>
 
         <section class="side-panel" aria-labelledby="participants-heading-trad">
@@ -170,11 +170,13 @@
             <div class="participants-list" id="participantsListTrad" aria-label="Lista de participantes" aria-live="polite"></div>
 
             <p class="list-footnote">
-              <span class="dot-indicator dot-indicator--ok" aria-hidden="true"></span> En juego
+              <span class="dot-indicator dot-indicator--ok" aria-hidden="true"></span> En juego (en la ruleta)
               <span class="footnote-sep" aria-hidden="true">·</span>
               <span class="dot-indicator dot-indicator--off" aria-hidden="true"></span> Excluido (no participa)
               <span class="footnote-sep" aria-hidden="true">·</span>
-              Ya recibió su regalo (sale de la ruleta, pero sigue regalando si le toca)
+              Fuera por restricción (no aparece en este tiro)
+              <span class="footnote-sep" aria-hidden="true">·</span>
+              Completó (dio y recibió: sale de la ruleta)
             </p>
           </div>
 
@@ -186,7 +188,7 @@
               </div>
               <button type="button" class="btn btn-ghost btn-small" id="clearHistoryBtnTrad" title="Limpiar solo el historial">Limpiar historial</button>
             </div>
-            <p class="history-note">Cada persona elegida sale de la ruleta al recibir su regalo y pasa a ser quien regala en el siguiente tiro.</p>
+            <p class="history-note">Cada persona elegida pasa a regalar en el siguiente tiro y quita de la ruleta a quienes no pueden recibir su regalo. Al dar y recibir, sale del juego.</p>
             <div class="history-list" id="historyListTrad" aria-live="polite"></div>
           </div>
         </section>

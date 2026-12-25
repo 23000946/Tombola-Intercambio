@@ -1960,11 +1960,16 @@ img, svg {
   color: #187062;
   background: #E6F5F2;
 }
+.status-restricted {
+  color: #8A6BB1;
+  background: #F2ECF9;
+}
 .participant-item.is-giver {
   background: #FFF9F6;
   border-color: #F2DCD6;
 }
-.participant-item.is-received .participant-name {
+.participant-item.is-received .participant-name,
+.participant-item.is-restricted .participant-name {
   color: #7B8794;
 }
 .history-giver {
