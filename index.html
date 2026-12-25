@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Tómbola - Ruleta y Amigo Secreto</title>
+  <meta name="description" content="Aplicación de tómbola con ruleta tradicional y sorteo de amigo secreto con restricciones.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="page-bg" aria-hidden="true">
+    <span class="blob blob-a"></span>
+    <span class="blob blob-b"></span>
+  </div>
+
+  <div class="app" id="app">
+    <header class="app-header">
+      <p class="eyebrow">Sorteos al azar</p>
+      <h1 class="app-title">
+        <span class="title-icon" aria-hidden="true">◎</span>
+        TÓMBOLA
+      </h1>
+      <p class="app-subtitle">Elige una modalidad: ruleta tradicional o amigo secreto con restricciones.</p>
+    </header>
+
+    <!-- NAVEGACIÓN PRINCIPAL DE MODALIDADES -->
+    <nav class="mode-nav" role="tablist" aria-label="Modalidades de sorteo">
+      <button type="button" class="mode-tab is-active" role="tab" aria-selected="true" aria-controls="view-traditional" id="modeBtnTraditional" data-mode="traditional">
+        <span class="mode-tab-icon" aria-hidden="true">◎</span>
+        <span class="mode-tab-text">
+          <strong>Tómbola tradicional</strong>
+          <small>Gira la ruleta y elige un ganador</small>
+        </span>
+      </button>
+      <button type="button" class="mode-tab" role="tab" aria-selected="false" aria-controls="view-secret" id="modeBtnSecret" data-mode="secret">
+        <span class="mode-tab-icon" aria-hidden="true">🎁</span>
+        <span class="mode-tab-text">
+          <strong>Amigo secreto</strong>
+          <small>Asignaciones con restricciones</small>
+        </span>
+      </button>
+    </nav>
+
+    <!-- ==========================================
+         MODALIDAD 1: TÓMBOLA TRADICIONAL
+         ========================================== -->
+    <div class="mode-view" id="view-traditional" role="tabpanel" aria-labelledby="modeBtnTraditional">
+      <div class="mode-intro">
+        <h2>Tómbola tradicional</h2>
+        <p>Gira la ruleta, obtén un ganador, elimínalo del registro y vuelve a girar. Sin asignaciones ni restricciones.</p>
+      </div>
+
+      <section class="stats-bar" aria-label="Resumen de participantes de la tómbola">
+        <div class="stat-card">
+          <span class="stat-label">Totales</span>
+          <strong class="stat-value" id="statTotalTrad">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Elegibles</span>
+          <strong class="stat-value stat-value--ok" id="statEligibleTrad">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Excluidos</span>
+          <strong class="stat-value stat-value--muted" id="statExcludedTrad">0</strong>
+        </div>
+        <div class="stat-card stat-card--accent">
+          <span class="stat-label">Restantes en juego</span>
+          <strong class="stat-value" id="statRemainingTrad">0</strong>
+        </div>
+      </section>
+
+      <main class="main-layout">
+        <section class="wheel-panel" aria-labelledby="wheel-heading-trad">
+          <div class="panel-header panel-header--center">
+            <p class="panel-kicker">Ruleta</p>
+            <h2 class="panel-title" id="wheel-heading-trad">Gira para sortear</h2>
+          </div>
+
+          <div class="wheel-stage">
+            <div class="wheel-pointer" aria-hidden="true">
+              <svg viewBox="0 0 60 70" width="60" height="70" focusable="false">
+                <defs>
+                  <linearGradient id="pointerGradTrad" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stop-color="#F59E7B"/>
+                    <stop offset="100%" stop-color="#D85A3A"/>
+                  </linearGradient>
+                </defs>
+                <path d="M30 68 L6 10 Q4 4 12 4 L48 4 Q56 4 54 10 Z" fill="url(#pointerGradTrad)" stroke="#fff" stroke-width="3" />
+                <circle cx="30" cy="18" r="5" fill="#fff" opacity="0.9"/>
+              </svg>
+            </div>
+            <div class="wheel-wrapper" id="wheelWrapperTrad">
+              <canvas id="wheelCanvasTrad" width="700" height="700" aria-label="Ruleta de participantes" role="img"></canvas>
+              <div class="wheel-center" aria-hidden="true">
+                <span class="wheel-center-inner">★</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="wheel-status" id="wheelStatusTrad" aria-live="polite">Agrega participantes para comenzar.</p>
+
+          <div class="wheel-actions">
+            <button type="button" class="btn btn-primary btn-spin" id="spinBtnTrad">
+              <span class="btn-icon" aria-hidden="true">↻</span>
+              Girar ruleta
+            </button>
+          </div>
+
+          <p class="wheel-note">La selección es aleatoria y uniforme entre los participantes elegibles.</p>
+        </section>
+
+        <section class="side-panel" aria-labelledby="participants-heading-trad">
+          <div class="tabs" role="tablist" aria-label="Secciones de la tómbola">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="tab-participantsTrad" id="tabBtnParticipantsTrad" data-tab="participants" tabindex="0">
+              Participantes
+              <span class="tab-badge" id="tabCountParticipantsTrad">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-historyTrad" id="tabBtnHistoryTrad" data-tab="history" tabindex="-1">
+              Historial
+              <span class="tab-badge" id="tabCountHistoryTrad">0</span>
+            </button>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="tab-participantsTrad" aria-labelledby="tabBtnParticipantsTrad">
+            <div class="panel-header">
+              <div>
+                <p class="panel-kicker">Lista</p>
+                <h2 class="panel-title" id="participants-heading-trad">Participantes</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-small" id="resetBtnTrad" title="Restaurar participantes originales y limpiar historial">Reiniciar sorteo</button>
+            </div>
+
+            <div class="add-box">
+              <label class="field-label" for="nameInputTrad">Agregar participante</label>
+              <div class="add-row">
+                <input type="text" id="nameInputTrad" class="text-input" placeholder="Escribe un nombre..." maxlength="60" autocomplete="off">
+                <button type="button" class="btn btn-secondary" id="addBtnTrad">Agregar</button>
+              </div>
+
+              <details class="bulk-details">
+                <summary class="bulk-summary">Agregar varios a la vez</summary>
+                <div class="bulk-body">
+                  <label class="field-label" for="bulkInputTrad">Pega una lista (un nombre por línea)</label>
+                  <textarea id="bulkInputTrad" class="text-input text-area" rows="4" placeholder="Ana&#10;Luis&#10;María"></textarea>
+                  <div class="bulk-actions">
+                    <button type="button" class="btn btn-secondary btn-small" id="addBulkBtnTrad">Agregar lista</button>
+                    <span class="bulk-hint">Los vacíos y duplicados se omiten.</span>
+                  </div>
+                </div>
+              </details>
+              <p class="feedback-msg" id="feedbackMsgTrad" role="status" aria-live="polite"></p>
+            </div>
+
+            <div class="list-toolbar">
+              <p class="list-summary" id="listSummaryTrad">0 participantes</p>
+              <div class="list-toolbar-actions">
+                <button type="button" class="btn btn-ghost btn-tiny" id="enableAllBtnTrad" title="Habilitar todos">Habilitar todos</button>
+                <button type="button" class="btn btn-ghost btn-tiny" id="excludeAllBtnTrad" title="Excluir todos">Excluir todos</button>
+              </div>
+            </div>
+
+            <div class="participants-list" id="participantsListTrad" aria-label="Lista de participantes" aria-live="polite"></div>
+
+            <p class="list-footnote">
+              <span class="dot-indicator dot-indicator--ok" aria-hidden="true"></span> Habilitado
+              <span class="footnote-sep" aria-hidden="true">·</span>
+              <span class="dot-indicator dot-indicator--off" aria-hidden="true"></span> Excluido (no participa en la ruleta)
+            </p>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="tab-historyTrad" aria-labelledby="tabBtnHistoryTrad" hidden>
+            <div class="panel-header">
+              <div>
+                <p class="panel-kicker">Resultados</p>
+                <h2 class="panel-title">Historial de ganadores</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-small" id="clearHistoryBtnTrad" title="Limpiar solo el historial">Limpiar historial</button>
+            </div>
+            <p class="history-note">Los ganadores se eliminan automáticamente de la lista de participantes activos.</p>
+            <div class="history-list" id="historyListTrad" aria-live="polite"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <p>Tómbola · Sorteos justos con selección aleatoria.</p>
+      </footer>
+    </div>
+
+    <!-- ==========================================
+         MODALIDAD 2: AMIGO SECRETO
+         ========================================== -->
+    <div class="mode-view" id="view-secret" role="tabpanel" aria-labelledby="modeBtnSecret" hidden>
+      <div class="mode-intro">
+        <h2>Amigo secreto</h2>
+        <p>Define restricciones personales, familiares o mutuas y genera una asignación completa donde nadie se regala a sí mismo.</p>
+      </div>
+
+      <section class="stats-bar" aria-label="Resumen de participantes del amigo secreto">
+        <div class="stat-card">
+          <span class="stat-label">Totales</span>
+          <strong class="stat-value" id="statTotal">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Elegibles</span>
+          <strong class="stat-value stat-value--ok" id="statEligible">0</strong>
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">Excluidos</span>
+          <strong class="stat-value stat-value--muted" id="statExcluded">0</strong>
+        </div>
+        <div class="stat-card stat-card--accent">
+          <span class="stat-label">En el sorteo</span>
+          <strong class="stat-value" id="statRemaining">0</strong>
+        </div>
+      </section>
+
+      <main class="main-layout">
+        <section class="wheel-panel" aria-labelledby="wheel-heading">
+          <div class="panel-header panel-header--center">
+            <p class="panel-kicker">Sorteo</p>
+            <h2 class="panel-title" id="wheel-heading">Genera el amigo secreto</h2>
+          </div>
+
+          <div class="wheel-stage">
+            <div class="wheel-pointer" aria-hidden="true">
+              <svg viewBox="0 0 60 70" width="60" height="70" focusable="false">
+                <defs>
+                  <linearGradient id="pointerGrad" x1="0" x2="0" y1="0" y2="1">
+                    <stop offset="0%" stop-color="#F59E7B"/>
+                    <stop offset="100%" stop-color="#D85A3A"/>
+                  </linearGradient>
+                </defs>
+                <path d="M30 68 L6 10 Q4 4 12 4 L48 4 Q56 4 54 10 Z" fill="url(#pointerGrad)" stroke="#fff" stroke-width="3" />
+                <circle cx="30" cy="18" r="5" fill="#fff" opacity="0.9"/>
+              </svg>
+            </div>
+            <div class="wheel-wrapper" id="wheelWrapper">
+              <canvas id="wheelCanvas" width="700" height="700" aria-label="Ruleta de participantes" role="img"></canvas>
+              <div class="wheel-center" aria-hidden="true">
+                <span class="wheel-center-inner">★</span>
+              </div>
+            </div>
+          </div>
+
+          <p class="wheel-status" id="wheelStatus" aria-live="polite">Agrega participantes para comenzar.</p>
+
+          <div class="wheel-actions">
+            <button type="button" class="btn btn-primary btn-spin" id="spinBtn">
+              <span class="btn-icon" aria-hidden="true">↻</span>
+              Realizar sorteo
+            </button>
+          </div>
+
+          <p class="wheel-note">La asignación es aleatoria y respeta todas las restricciones configuradas.</p>
+        </section>
+
+        <section class="side-panel" aria-labelledby="participants-heading">
+          <div class="tabs" role="tablist" aria-label="Secciones">
+            <button type="button" class="tab-btn is-active" role="tab" aria-selected="true" aria-controls="tab-participants" id="tabBtnParticipants" data-tab="participants">
+              Participantes
+              <span class="tab-badge" id="tabCountParticipants">0</span>
+            </button>
+            <button type="button" class="tab-btn" role="tab" aria-selected="false" aria-controls="tab-history" id="tabBtnHistory" data-tab="history" tabindex="-1">
+              Resultado
+              <span class="tab-badge" id="tabCountHistory">0</span>
+            </button>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="tab-participants" aria-labelledby="tabBtnParticipants">
+            <div class="panel-header">
+              <div>
+                <p class="panel-kicker">Lista</p>
+                <h2 class="panel-title" id="participants-heading">Participantes</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-small" id="resetBtn" title="Limpiar resultados y reiniciar el sorteo">Reiniciar sorteo</button>
+            </div>
+
+            <div class="add-box">
+              <label class="field-label" for="nameInput">Agregar participante</label>
+              <div class="add-row">
+                <input type="text" id="nameInput" class="text-input" placeholder="Escribe un nombre..." maxlength="60" autocomplete="off">
+                <button type="button" class="btn btn-secondary" id="addBtn">Agregar</button>
+              </div>
+
+              <details class="bulk-details">
+                <summary class="bulk-summary">Agregar varios a la vez</summary>
+                <div class="bulk-body">
+                  <label class="field-label" for="bulkInput">Pega una lista (un nombre por línea)</label>
+                  <textarea id="bulkInput" class="text-input text-area" rows="4" placeholder="Ana&#10;Luis&#10;María"></textarea>
+                  <div class="bulk-actions">
+                    <button type="button" class="btn btn-secondary btn-small" id="addBulkBtn">Agregar lista</button>
+                    <span class="bulk-hint">Los vacíos y duplicados se omiten.</span>
+                  </div>
+                </div>
+              </details>
+              <p class="feedback-msg" id="feedbackMsg" role="status" aria-live="polite"></p>
+            </div>
+
+            <div class="list-toolbar">
+              <p class="list-summary" id="listSummary">0 participantes</p>
+              <div class="list-toolbar-actions">
+                <button type="button" class="btn btn-ghost btn-tiny" id="restrictionsBtn" title="Configurar quién no puede regalar a quién">Administrar restricciones</button>
+                <button type="button" class="btn btn-ghost btn-tiny" id="enableAllBtn" title="Habilitar todos">Habilitar todos</button>
+                <button type="button" class="btn btn-ghost btn-tiny" id="excludeAllBtn" title="Excluir todos">Excluir todos</button>
+              </div>
+            </div>
+
+            <div class="participants-list" id="participantsList" aria-label="Lista de participantes" aria-live="polite"></div>
+
+            <p class="list-footnote">
+              <span class="dot-indicator dot-indicator--ok" aria-hidden="true"></span> Habilitado
+              <span class="footnote-sep" aria-hidden="true">·</span>
+              <span class="dot-indicator dot-indicator--off" aria-hidden="true"></span> Excluido (no participa en el sorteo)
+            </p>
+          </div>
+
+          <div class="tab-panel" role="tabpanel" id="tab-history" aria-labelledby="tabBtnHistory" hidden>
+            <div class="panel-header">
+              <div>
+                <p class="panel-kicker">Asignación</p>
+                <h2 class="panel-title">Resultado del sorteo</h2>
+              </div>
+              <button type="button" class="btn btn-ghost btn-small" id="clearHistoryBtn" title="Limpiar el resultado actual">Limpiar resultado</button>
+            </div>
+
+            <p class="history-note">Aquí se muestra la asignación completa del amigo secreto. Puedes ocultarla y revelarla por persona.</p>
+
+            <div class="result-controls" id="resultControls">
+              <button type="button" class="btn btn-secondary btn-small" id="toggleResultsBtn">Ocultar resultados</button>
+              <button type="button" class="btn btn-ghost btn-small" id="openRevealBtn">Revelar individualmente</button>
+            </div>
+
+            <div class="history-list" id="historyList" aria-live="polite"></div>
+          </div>
+        </section>
+      </main>
+
+      <footer class="app-footer">
+        <p>Tómbola · Amigo secreto con restricciones y asignación justa.</p>
+      </footer>
+    </div>
+
+    <!-- MODALES TÓMBOLA TRADICIONAL -->
+    <div class="modal-overlay" id="winnerModalTrad" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="winnerModalTitleTrad">
+      <div class="modal-card">
+        <div class="modal-confetti" id="modalConfettiTrad" aria-hidden="true"></div>
+        <p class="modal-kicker" id="winnerModalTitleTrad">Tenemos un ganador</p>
+        <div class="winner-badge" aria-hidden="true">🏆</div>
+        <p class="winner-label">El ganador es</p>
+        <p class="winner-name" id="winnerNameTrad">—</p>
+        <p class="winner-note">Este participante se eliminó de la lista activa para los próximos sorteos.</p>
+        <button type="button" class="btn btn-primary" id="closeWinnerBtnTrad">Aceptar</button>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="confirmModalTrad" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="confirmModalTitleTrad">
+      <div class="modal-card modal-card--confirm">
+        <p class="modal-kicker" id="confirmModalTitleTrad">Confirmar acción</p>
+        <h3 class="confirm-title" id="confirmTitleTrad">¿Estás seguro?</h3>
+        <p class="confirm-message" id="confirmMessageTrad"></p>
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-ghost" id="confirmCancelBtnTrad">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="confirmOkBtnTrad">Sí, reiniciar</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODALES AMIGO SECRETO -->
+    <div class="modal-overlay" id="winnerModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="winnerModalTitle">
+      <div class="modal-card modal-card--wide">
+        <div class="modal-confetti" id="modalConfetti" aria-hidden="true"></div>
+        <p class="modal-kicker" id="winnerModalTitle">Sorteo completado</p>
+        <div class="winner-badge" aria-hidden="true">🎁</div>
+        <p class="winner-label">Asignación de amigo secreto</p>
+        <p class="modal-lead" id="winnerName">Se generó una combinación válida.</p>
+        <div class="assignment-table-wrap" id="assignmentTableWrap"></div>
+        <div class="modal-actions-row">
+          <button type="button" class="btn btn-ghost" id="openRevealFromModalBtn">Revelar individualmente</button>
+          <button type="button" class="btn btn-primary" id="closeWinnerBtn">Aceptar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="restrictionsModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="restrictionsTitle">
+      <div class="modal-card modal-card--wide modal-card--left">
+        <p class="modal-kicker" id="restrictionsTitle">Restricciones</p>
+        <h3 class="confirm-title">Administrar restricciones</h3>
+        <p class="confirm-message">Elige un participante y define a quiénes <strong>no puede regalarle</strong>. Las restricciones se guardan por participante.</p>
+
+        <div class="restrictions-layout">
+          <div class="restrictions-col">
+            <label class="field-label" for="restrictionOwnerSelect">Participante</label>
+            <select id="restrictionOwnerSelect" class="text-input select-input"></select>
+            <p class="field-hint" id="restrictionOwnerHint">Nadie puede regalarse a sí mismo (regla automática).</p>
+          </div>
+          <div class="restrictions-col">
+            <label class="field-label" for="restrictionTargetSelect">No puede regalarle a</label>
+            <div class="add-row">
+              <select id="restrictionTargetSelect" class="text-input select-input"></select>
+              <button type="button" class="btn btn-secondary" id="addRestrictionBtn">Agregar</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="restrictions-block">
+          <div class="restrictions-block-header">
+            <h4 class="restrictions-block-title">Restricciones actuales</h4>
+            <span class="pill-count" id="restrictionCount">0</span>
+          </div>
+          <div class="restriction-tags" id="restrictionTags"></div>
+        </div>
+
+        <div class="restrictions-block">
+          <div class="restrictions-block-header">
+            <h4 class="restrictions-block-title">Resumen de relaciones</h4>
+          </div>
+          <div class="restrictions-summary" id="restrictionsSummary"></div>
+        </div>
+
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-primary" id="closeRestrictionsBtn">Listo</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="revealModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="revealTitle">
+      <div class="modal-card modal-card--left">
+        <p class="modal-kicker" id="revealTitle">Revelación individual</p>
+        <h3 class="confirm-title">Consultar destinatario</h3>
+        <p class="confirm-message">Selecciona un participante para ver solo a quién le regala. Los demás resultados permanecen ocultos.</p>
+
+        <label class="field-label" for="revealPersonSelect">Participante</label>
+        <select id="revealPersonSelect" class="text-input select-input"></select>
+
+        <div class="reveal-card" id="revealCard" aria-live="polite">
+          <p class="reveal-placeholder">Selecciona un nombre y pulsa "Mostrar".</p>
+        </div>
+
+        <div class="modal-actions-row modal-actions-row--split">
+          <button type="button" class="btn btn-secondary" id="revealShowBtn">Mostrar</button>
+          <button type="button" class="btn btn-ghost" id="revealHideBtn">Ocultar</button>
+          <button type="button" class="btn btn-primary" id="closeRevealBtn">Cerrar</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="confirmModal" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="confirmModalTitle">
+      <div class="modal-card modal-card--confirm">
+        <p class="modal-kicker" id="confirmModalTitle">Confirmar acción</p>
+        <h3 class="confirm-title" id="confirmTitle">¿Estás seguro?</h3>
+        <p class="confirm-message" id="confirmMessage"></p>
+        <div class="confirm-actions">
+          <button type="button" class="btn btn-ghost" id="confirmCancelBtn">Cancelar</button>
+          <button type="button" class="btn btn-danger" id="confirmOkBtn">Sí, reiniciar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
