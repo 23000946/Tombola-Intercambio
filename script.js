@@ -440,9 +440,14 @@
     if (owner.id === target.id) return { ok: false, reason: 'self' };
 
     owner.restrictedIds = Array.isArray(owner.restrictedIds) ? owner.restrictedIds : [];
-    if (owner.restrictedIds.includes(target.id)) return { ok: false, reason: 'duplicate' };
+    target.restrictedIds = Array.isArray(target.restrictedIds) ? target.restrictedIds : [];
+    if (owner.restrictedIds.includes(target.id) || target.restrictedIds.includes(owner.id)) {
+      return { ok: false, reason: 'duplicate' };
+    }
 
+    // Restricciones mutuas: ninguno de los dos puede regalarle al otro
     owner.restrictedIds.push(target.id);
+    target.restrictedIds.push(owner.id);
     syncBaselineFromState();
     if (state.assignment) clearAssignmentResults(true);
     return { ok: true };
@@ -451,8 +456,10 @@
   function removeRestriction(ownerId, targetId) {
     if (state.isSpinning) return;
     const owner = getParticipantById(ownerId);
-    if (!owner) return;
+    const target = getParticipantById(targetId);
+    if (!owner || !target) return;
     owner.restrictedIds = (owner.restrictedIds || []).filter(id => id !== targetId);
+    target.restrictedIds = (target.restrictedIds || []).filter(id => id !== ownerId);
     syncBaselineFromState();
     if (state.assignment) clearAssignmentResults(true);
     renderAll();
@@ -524,8 +531,8 @@
     }
 
     dom.restrictionOwnerHint.textContent = owner
-      ? 'Configura a quiénes no puede regalar "' + owner.name + '". Nadie puede regalarse a sí mismo (regla automática).'
-      : 'Nadie puede regalarse a sí mismo (regla automática).';
+      ? 'Configura a quiénes no pueden intercambiar regalos con "' + owner.name + '" (restricción mutua). Nadie puede regalarse a sí mismo (regla automática).'
+      : 'Las restricciones son mutuas. Nadie puede regalarse a sí mismo (regla automática).';
   }
 
   function renderRestrictionTags() {
@@ -562,7 +569,7 @@
       const targets = getRestrictionTargets(p.id);
       const rule = targets.length === 0
         ? '<span class="restriction-row-rule is-none">Sin restricciones</span>'
-        : '<span class="restriction-row-rule">No puede regalarle a: <strong>' + targets.map(t => escapeHtml(t.name)).join(', ') + '</strong></span>';
+        : '<span class="restriction-row-rule">No intercambia regalos con: <strong>' + targets.map(t => escapeHtml(t.name)).join(', ') + '</strong></span>';
       return (
         '<div class="restriction-row">' +
           '<div class="restriction-row-name">' + escapeHtml(p.name) + '</div>' +
@@ -1931,9 +1938,14 @@
     if (owner.id === target.id) return { ok: false, reason: 'self' };
 
     owner.restrictedIds = Array.isArray(owner.restrictedIds) ? owner.restrictedIds : [];
-    if (owner.restrictedIds.includes(target.id)) return { ok: false, reason: 'duplicate' };
+    target.restrictedIds = Array.isArray(target.restrictedIds) ? target.restrictedIds : [];
+    if (owner.restrictedIds.includes(target.id) || target.restrictedIds.includes(owner.id)) {
+      return { ok: false, reason: 'duplicate' };
+    }
 
+    // Restricciones mutuas: ninguno de los dos puede regalarle al otro
     owner.restrictedIds.push(target.id);
+    target.restrictedIds.push(owner.id);
     syncBaselineFromState();
     resetChainProgress(true);
     return { ok: true };
@@ -1942,8 +1954,10 @@
   function removeRestriction(ownerId, targetId) {
     if (state.isSpinning) return;
     const owner = getParticipantById(ownerId);
-    if (!owner) return;
+    const target = getParticipantById(targetId);
+    if (!owner || !target) return;
     owner.restrictedIds = (owner.restrictedIds || []).filter(id => id !== targetId);
+    target.restrictedIds = (target.restrictedIds || []).filter(id => id !== ownerId);
     syncBaselineFromState();
     resetChainProgress(true);
     renderAll();
@@ -2014,8 +2028,8 @@
     }
 
     dom.restrictionOwnerHint.textContent = owner
-      ? 'Configura a quiénes no puede regalar "' + owner.name + '". Nadie puede regalarse a sí mismo (regla automática).'
-      : 'Nadie puede regalarse a sí mismo (regla automática).';
+      ? 'Configura a quiénes no pueden intercambiar regalos con "' + owner.name + '" (restricción mutua). Nadie puede regalarse a sí mismo (regla automática).'
+      : 'Las restricciones son mutuas. Nadie puede regalarse a sí mismo (regla automática).';
   }
 
   function renderRestrictionTags() {
@@ -2052,7 +2066,7 @@
       const targets = getRestrictionTargets(p.id);
       const rule = targets.length === 0
         ? '<span class="restriction-row-rule is-none">Sin restricciones</span>'
-        : '<span class="restriction-row-rule">No puede regalarle a: <strong>' + targets.map(t => escapeHtml(t.name)).join(', ') + '</strong></span>';
+        : '<span class="restriction-row-rule">No intercambia regalos con: <strong>' + targets.map(t => escapeHtml(t.name)).join(', ') + '</strong></span>';
       return (
         '<div class="restriction-row">' +
           '<div class="restriction-row-name">' + escapeHtml(p.name) + '</div>' +

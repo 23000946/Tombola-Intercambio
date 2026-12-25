@@ -205,7 +205,7 @@
     <div class="mode-view" id="view-secret" role="tabpanel" aria-labelledby="modeBtnSecret" hidden>
       <div class="mode-intro">
         <h2>Intercambio</h2>
-        <p>Define restricciones personales, familiares o mutuas y genera una asignación completa donde nadie se regala a sí mismo.</p>
+        <p>Define restricciones mutuas y genera una asignación completa donde nadie se regala a sí mismo.</p>
       </div>
 
       <section class="stats-bar" aria-label="Resumen de participantes del intercambio">
@@ -384,7 +384,7 @@
       <div class="modal-card modal-card--wide modal-card--left">
         <p class="modal-kicker" id="restrictionsTitleTrad">Restricciones de la tómbola</p>
         <h3 class="confirm-title">Administrar restricciones</h3>
-        <p class="confirm-message">Elige un participante y define a quiénes <strong>no puede regalarle</strong>. Estas restricciones se aplican cuando esa persona regala en la ruleta y son independientes del intercambio.</p>
+        <p class="confirm-message">Elige un participante y define con quiénes <strong>no puede intercambiar regalos</strong>. Las restricciones son <strong>mutuas</strong>: si agregas a María, Pedro tampoco podrá regalarle a María y María no podrá regalarle a Pedro. Son independientes del intercambio.</p>
 
         <div class="restrictions-layout">
           <div class="restrictions-col">
@@ -393,7 +393,7 @@
             <p class="field-hint" id="restrictionOwnerHintTrad">Nadie puede regalarse a sí mismo (regla automática).</p>
           </div>
           <div class="restrictions-col">
-            <label class="field-label" for="restrictionTargetSelectTrad">No puede regalarle a</label>
+            <label class="field-label" for="restrictionTargetSelectTrad">No intercambia regalos con</label>
             <div class="add-row">
               <select id="restrictionTargetSelectTrad" class="text-input select-input"></select>
               <button type="button" class="btn btn-secondary" id="addRestrictionBtnTrad">Agregar</button>
@@ -442,7 +442,7 @@
       <div class="modal-card modal-card--wide modal-card--left">
         <p class="modal-kicker" id="restrictionsTitle">Restricciones</p>
         <h3 class="confirm-title">Administrar restricciones</h3>
-        <p class="confirm-message">Elige un participante y define a quiénes <strong>no puede regalarle</strong>. Las restricciones se guardan por participante.</p>
+        <p class="confirm-message">Elige un participante y define con quiénes <strong>no puede intercambiar regalos</strong>. Las restricciones son <strong>mutuas</strong>: si agregas a María, Pedro tampoco podrá regalarle a María y María no podrá regalarle a Pedro.</p>
 
         <div class="restrictions-layout">
           <div class="restrictions-col">
@@ -451,7 +451,7 @@
             <p class="field-hint" id="restrictionOwnerHint">Nadie puede regalarse a sí mismo (regla automática).</p>
           </div>
           <div class="restrictions-col">
-            <label class="field-label" for="restrictionTargetSelect">No puede regalarle a</label>
+            <label class="field-label" for="restrictionTargetSelect">No intercambia regalos con</label>
             <div class="add-row">
               <select id="restrictionTargetSelect" class="text-input select-input"></select>
               <button type="button" class="btn btn-secondary" id="addRestrictionBtn">Agregar</button>
